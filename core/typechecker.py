@@ -1327,7 +1327,9 @@ class TypeChecker:
                 )
             return TypedVal(schema.fields[expr.field], ov.prov)
 
-        # Known runtime record/view/diff fields
+        # Known runtime record/view/diff/budget fields
+        if ov.ty == T_BUDGET and expr.field in ("tokens", "calls"):
+            return TypedVal(T_INT, self.lattice.bottom)
         if ov.ty in (T_VIEW, T_DIFF, T_ANY) or ov.ty.name in ("Snapshot", "Witness", "Ref", "Decision"):
             return TypedVal(T_ANY, ov.prov)
 
@@ -1389,7 +1391,7 @@ class TypeChecker:
             for a in expr.args:
                 self._check_expr(a.value)
             return TypedVal(T_PRINCIPAL, self.lattice.bottom)
-        if name in ("len",):
+        if name in ("len", "open_sandboxes"):
             for a in expr.args:
                 self._check_expr(a.value)
             return TypedVal(T_INT, self.lattice.bottom)
@@ -2139,6 +2141,8 @@ class TypeChecker:
             raise TypeCheckError("assert() expects (memory_layer, item)", span=expr.span, source=self.source)
         layer_v = self._check_expr(expr.args[0].value)
         item_v = self._check_expr(expr.args[1].value)
+        for extra in expr.args[2:]:
+            self._check_expr(extra.value)
         if layer_v.layer_path is None:
             raise MemoryAccessError("assert() first argument must be a memory layer", span=expr.args[0].span, source=self.source)
         mname, lname = layer_v.layer_path.split(".")

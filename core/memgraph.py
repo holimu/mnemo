@@ -438,8 +438,8 @@ class MemoryGraph:
         ]
 
     def rules_hash(self, layer: str) -> str:
-        rules = [n.to_dict() for n in self.active_rules(layer)]
-        return sha256_hex(canonical_json(rules))
+        rules = self.active_rules(layer)
+        return sha256_hex(canonical_json([r.content_hash for r in rules]))
 
     def query_facts(
         self,
