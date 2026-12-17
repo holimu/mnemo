@@ -1,0 +1,79 @@
+// Example 05: Multi-Tenant Isolation, Automatic Contradiction Detection & Semantic GC
+// Expected exit code: 0
+
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory LabMem {
+    rule rules pinned = [
+        "Never leak tenant memory to unauthenticated callers",
+        "Track unresolved factual contradictions for curator review"
+    ];
+    fact facts: ProfileFact key(topic) {
+        topic: string,
+        value: string,
+        author: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    lesson lessons: OpsLesson key(pattern) {
+        pattern: string,
+        advice: string
+    } half_life(1);
+    episode trace;
+}
+
+workflow main() -> int {
+    // 1. Seed tenant-isolated facts for two distinct tenants
+    let alpha = principal(tenant_id = "tenant_alpha", authenticated = true);
+    let beta = principal(tenant_id = "tenant_beta", authenticated = true);
+    let stranger = principal();
+
+    assert(
+        LabMem.facts,
+        ProfileFact { topic: "ui_theme", value: "alpha_solarized", author: "alpha_user" } @ Verified,
+        tenant = alpha
+    );
+    assert(
+        LabMem.facts,
+        ProfileFact { topic: "ui_theme", value: "beta_confidential_key", author: "beta_user" } @ Verified,
+        tenant = beta
+    );
+
+    // 2. Unauthenticated caller automatically degrades to EMPTY tenant view!
+    let view_stranger = view {
+        must:   LabMem.rules,
+        tenant: tenant(stranger),
+        budget: 1024
+    };
+    let view_alpha = view {
+        must:   LabMem.rules,
+        tenant: tenant(alpha),
+        budget: 1024
+    };
+    print("STRANGER_TENANT_COUNT:", view_stranger.tenant_count);
+    print("STRANGER_LEAKS_BETA:", contains(view_stranger.prompt_text, "beta_confidential_key"));
+    print("ALPHA_TENANT_COUNT:", view_alpha.tenant_count);
+    print("ALPHA_SEES_OWN:", contains(view_alpha.prompt_text, "alpha_solarized"));
+    print("ALPHA_LEAKS_BETA:", contains(view_alpha.prompt_text, "beta_confidential_key"));
+
+    // 3. Assert two conflicting shared facts on the same key(topic) -> automatic `contradicts` edge
+    assert(
+        LabMem.facts,
+        ProfileFact { topic: "cache_ttl", value: "60s", author: "ops_a" } @ Verified
+    );
+    assert(
+        LabMem.facts,
+        ProfileFact { topic: "cache_ttl", value: "3600s", author: "ops_b" } @ Verified
+    );
+
+    // 4. Distill a lesson with half_life(1), then apply 3 decay steps (0.125 < 0.25 -> Archived!)
+    LabMem.trace.append(OpsLesson { pattern: "cold_start", advice: "prewarm worker pool" } @ Verified);
+    let created = distill(LabMem.trace, LabMem.lessons);
+    print("DISTILLED_LESSONS:", len(created));
+
+    let archived = decay(LabMem.lessons, steps = 3);
+    print("ARCHIVED_LESSONS:", archived);
+    return archived;
+}
