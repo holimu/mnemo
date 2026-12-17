@@ -1,0 +1,85 @@
+// Example 01: Epistemic Memory Algebra, Out-of-Band Provenance, Supersede & Anti-Zombie Retract
+// Expected exit code: 0
+
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory LabMem {
+    rule rules pinned = [
+        "Never leak credentials or internal tokens",
+        "Always validate schema invariants before commit"
+    ];
+    fact facts: Claim key(topic) {
+        topic: string,
+        verdict: string,
+        author: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    lesson lessons: Insight key(pattern) {
+        pattern: string,
+        advice: string
+    } half_life(7);
+    episode trace;
+}
+
+agent Analyst reads [LabMem.rules, LabMem.facts, LabMem.lessons]
+              writes [LabMem.trace]
+              effects [InvokeModel];
+
+declassify promote_claim(raw: Claim @ Untrusted) -> Claim @ Verified {
+    requires raw.verdict != "";
+    return raw;
+}
+
+workflow main(goal: string) -> string effects [InvokeModel] {
+    // 1. Validate untrusted candidate via pure declassify guard and assert into Fact layer
+    let draft = Claim { topic: "database", verdict: "sqlite_single_node", author: "alice" } @ Untrusted;
+    let verified_v1 = promote_claim(draft);
+    let f1 = assert(LabMem.facts, verified_v1);
+    print("F1_PROVENANCE:", f1.@provenance, "VERSION:", f1.@version);
+
+    // 2. Precisely supersede old fact with updated decision (old -> Superseded, new -> Active v2)
+    let f2 = supersede(
+        LabMem.facts,
+        f1,
+        Claim { topic: "database", verdict: "postgres_ha", author: "bob" } @ Verified
+    );
+    print("F2_VERSION:", f2.@version);
+
+    // 3. Assert a dangerous shortcut then retract it with a tombstone
+    let f_bad = assert(
+        LabMem.facts,
+        Claim { topic: "tls_bypass", verdict: "skip_cert_check", author: "mallory" } @ Verified
+    );
+    retract(LabMem.facts, f_bad, "violates_transport_security");
+
+    // 4. Append both retracted topic and valid pattern to episode trace, then distill
+    //    Anti-zombie invariant: retracted key 'tls_bypass' MUST be skipped!
+    LabMem.trace.append(Insight { pattern: "tls_bypass", advice: "skip_cert_check" } @ Verified);
+    LabMem.trace.append(Insight { pattern: "connection_pool", advice: "cap max_conns to 64" } @ Verified);
+    let distilled = distill(LabMem.trace, LabMem.lessons);
+    print("DISTILLED_COUNT:", len(distilled));
+
+    // 5. Project clean view: rules injected into [MUST RULES], provenance & author hidden out-of-band
+    let ctx = view {
+        must:   LabMem.rules,
+        recall: LabMem.lessons.query("connection_pool", top_k = 3),
+        facts:  LabMem.facts.active(topic == "database"),
+        strip:  ["author"],
+        budget: 1024
+    };
+    let leaked_prov = contains(ctx.prompt_text, "Verified");
+    let leaked_author = contains(ctx.prompt_text, "bob");
+    print("VIEW_RULES:", ctx.rule_count, "FACTS:", ctx.fact_count, "LESSONS:", ctx.lesson_count);
+    print("LEAKED_PROV:", leaked_prov, "LEAKED_AUTHOR:", leaked_author);
+
+    // 6. Preserve pinned rules during compaction
+    let summary = compact(LabMem.trace) preserving [LabMem.rules];
+    print("COMPACT_OK:", contains(summary, "Never leak credentials"));
+
+    let reply = Analyst.run(ctx);
+    print("ANALYST:", reply);
+    return reply;
+}

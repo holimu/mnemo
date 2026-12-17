@@ -1,0 +1,58 @@
+// Example 04: Durable Human Gate (Suspend exit code 3 -> Resume exit code 0 without re-invoking agents)
+// First run:  mnemo.py run examples/04_durable_human_gate.mn --checkpoint ckpt.json --db mem.sqlite --vault ./vault
+// Resume run: mnemo.py resume ckpt.json --input '{"choice":"branch_a"}'
+
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory LabMem {
+    rule rules pinned = [
+        "Diverging architectural proposals require human ruling",
+        "Human rulings are persisted with Trusted provenance"
+    ];
+    fact facts: Ruling key(topic) {
+        topic: string,
+        chosen_branch: string,
+        rationale: string,
+        author: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    episode trace;
+}
+
+agent ArchitectA reads [LabMem.rules] writes [LabMem.trace] effects [InvokeModel];
+agent ArchitectB reads [LabMem.rules] writes [LabMem.trace] effects [InvokeModel];
+
+workflow main(goal: string) -> string effects [InvokeModel, AskHuman] {
+    let ctx = view {
+        must:   LabMem.rules,
+        budget: 1024
+    };
+
+    // Two agents propose competing architectures inside deterministic parallel branches
+    let (proposal_a, proposal_b) = parallel {
+        branch_a: { ArchitectA.propose(ctx, goal) },
+        branch_b: { ArchitectB.propose(ctx, goal) }
+    };
+
+    // Blind diff strips branch identities before presenting to human gate
+    let comparison = diff(proposal_a, proposal_b, strip_identity = true);
+
+    // Durable algebraic effect: suspends process with exit code 3 and writes checkpoint.json.
+    // On resume, ArchitectA & ArchitectB hit the replay journal and are NOT called again!
+    let decision = perform AskHuman(comparison);
+
+    let ruling = Ruling {
+        topic: goal,
+        chosen_branch: decision.choice,
+        rationale: "human_gate_signoff",
+        author: "human_lead"
+    } @ Trusted;
+    let ref_ruling = assert(LabMem.facts, ruling);
+
+    print("HUMAN_CHOICE:", decision.choice);
+    print("RULING_PROVENANCE:", ref_ruling.@provenance);
+    return decision.choice;
+}

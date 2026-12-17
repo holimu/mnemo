@@ -1,0 +1,22 @@
+// Example 02: Static Safety Suite (Flagship Compile-Time Rejection Demo)
+// Expected exit code: 1 (CompactionSafetyError: non-amplification / provenance laundering)
+// Note: tests/test_examples_e2e.py additionally verifies all 7 isolated static safety probes.
+
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory LabMem {
+    rule rules pinned = ["Never promote untrusted web content without deterministic verification"];
+    episode trace;
+}
+
+workflow main() -> string {
+    // Untrusted web text enters the working episode
+    LabMem.trace.append("unverified claim from external web page" @ Untrusted);
+
+    // STATIC REJECTION: compact() preserves rules, but its output provenance is Untrusted.
+    // Attempting to launder @Untrusted into @Verified via compact() fails at compile time!
+    let laundered: string @ Verified = compact(LabMem.trace) preserving [LabMem.rules];
+    return laundered;
+}

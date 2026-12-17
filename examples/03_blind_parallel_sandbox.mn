@@ -1,0 +1,71 @@
+// Example 03: Blind Parallel Sandbox Race, Abort RAII Cleanup, Budget Refund & Witness<v, r> Merge
+// Expected exit code: 0
+
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory LabMem {
+    rule rules pinned = [
+        "All patches must pass blind review before merge",
+        "Zero open sandboxes allowed after branch exit"
+    ];
+    episode trace;
+}
+
+agent Reviewer reads [LabMem.rules]
+               writes [LabMem.trace]
+               effects [InvokeModel];
+
+tool write_file(path: string, content: string) -> bool caps [fs.rw];
+tool run_sim(cmd: string) -> string caps [sim.exec];
+
+func blind_review<v, r>(
+    cand: Snapshot<v>,
+    rules: Pinned<r>
+) -> Witness<v, r> effects [InvokeModel] {
+    let ctx = view {
+        must:   rules,
+        strip:  ["author", "rationale"],
+        budget: 1024
+    };
+    return Reviewer.verify(cand, ctx);
+}
+
+workflow main(total: Budget) -> bool effects [InvokeModel] {
+    let r0 = pin(LabMem.rules);
+    let initial_tokens = total.tokens;
+
+    using sub = carve(total, tokens = 600, calls = 6) {
+        let (b_fast, b_risky) = split(sub, 0.5);
+
+        let (snap_a, snap_b) = parallel {
+            branch_a: using sb = sandbox(caps = [fs.rw, net.deny, sim.exec], budget = b_fast) {
+                private let secret_plan = "deterministic_btree_fix";
+                write_file("index.py", "def lookup(k): return btree_get(k)");
+                run_sim("pytest tests/test_index.py");
+                commit(sb)
+            },
+            branch_b: using sb = sandbox(caps = [fs.rw, net.deny, sim.exec], budget = b_risky) {
+                private let secret_plan = "unsafe_shortcut";
+                write_file("index.py", "def lookup(k): return None");
+                abort("regression_detected_in_branch_b");
+                commit(sb)
+            }
+        };
+
+        // Verify RAII guarantee: both sandboxes (including aborted branch_b) are closed
+        print("OPEN_SANDBOXES_AFTER_PARALLEL:", open_sandboxes());
+        print("BRANCH_A_OK:", snap_a.ok, "VERSION:", snap_a.version);
+        print("BRANCH_B_ABORTED:", snap_b.aborted, "REASON:", snap_b.reason);
+
+        // Blind review of surviving snapshot produces Witness<v1, r0>
+        let proof = blind_review(snap_a, r0);
+        let merged = merge(base = LabMem, cand = snap_a, proof = proof);
+        print("MERGED:", merged);
+    }
+
+    // Unspent tokens from BOTH branches (including aborted branch_b) are refunded to parent!
+    print("BUDGET_INITIAL:", initial_tokens, "REFUNDED_REMAINING:", total.tokens);
+    return true;
+}
