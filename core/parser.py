@@ -1111,7 +1111,7 @@ class Parser:
         self.expect(TokenKind.LPAREN)
         args: list[Arg] = []
         while not self.at(TokenKind.RPAREN, TokenKind.EOF):
-            if self.at(TokenKind.IDENT) and self.peek().kind == TokenKind.ASSIGN:
+            if self.at(TokenKind.IDENT, TokenKind.KW_TENANT) and self.peek().kind == TokenKind.ASSIGN:
                 k_tok = self.advance()
                 self.advance()  # =
                 val = self.parse_expr()
@@ -1152,7 +1152,7 @@ def grammar() -> str:
             'ident_list ::= IDENT { "," IDENT } ;',
             'path_ref ::= IDENT { "." IDENT } ;',
             'path_list ::= path_ref { "," path_ref } ;',
-            'arg ::= [ IDENT "=" ] expr ;',
+            'arg ::= [ ( IDENT | "tenant" ) "=" ] expr ;',
             'arg_list ::= arg { "," arg } ;',
             'expr_or_tuple ::= [ expr [ "," [ expr { "," expr } [ "," ] ] ] ] ;',
         ]
