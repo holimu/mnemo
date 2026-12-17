@@ -31,6 +31,20 @@ class BudgetHandle:
     consumed: bool = False
     frozen: bool = False
     label: str = "root"
+    _children: list[BudgetHandle] = field(default_factory=list, repr=False)
+
+    def _collect_unspent(self) -> tuple[int, int]:
+        t = self.tokens
+        c = self.calls
+        self.tokens = 0
+        self.calls = 0
+        self.consumed = True
+        for child in self._children:
+            ct, cc = child._collect_unspent()
+            t += ct
+            c += cc
+        self._children.clear()
+        return t, c
 
     def charge(self, *, tokens: int = 0, calls: int = 0) -> None:
         if self.consumed:
@@ -56,10 +70,10 @@ class BudgetHandle:
         self.consumed = True
         self.tokens = 0
         self.calls = 0
-        return (
-            BudgetHandle(tokens=t1, calls=c1, label=f"{self.label}.left"),
-            BudgetHandle(tokens=t2, calls=c2, label=f"{self.label}.right"),
-        )
+        left = BudgetHandle(tokens=t1, calls=c1, label=f"{self.label}.left")
+        right = BudgetHandle(tokens=t2, calls=c2, label=f"{self.label}.right")
+        self._children.extend([left, right])
+        return left, right
 
     @staticmethod
     def join(b1: BudgetHandle, b2: BudgetHandle) -> BudgetHandle:
@@ -75,7 +89,7 @@ class BudgetHandle:
 
     @contextmanager
     def carve(self, *, tokens: int, calls: int = 1, label: str = "carved") -> Iterator[BudgetHandle]:
-        """Borrow a sub-budget for a lexical scope and refund unused quota upon exit/exception."""
+        """Borrow a sub-budget for a lexical scope and refund all unused quota (including split children) upon exit."""
         if self.consumed or self.frozen:
             raise BudgetExhaustedError(f"cannot carve from unavailable budget '{self.label}'")
         alloc_t = min(tokens, self.tokens)
@@ -87,12 +101,10 @@ class BudgetHandle:
         try:
             yield sub
         finally:
-            # Always refund any unspent quota back to parent, even on abort/exception!
-            self.tokens += sub.tokens
-            self.calls += sub.calls
-            sub.tokens = 0
-            sub.calls = 0
-            sub.consumed = True
+            # Always refund any unspent quota (including unspent split children) back to parent!
+            rem_t, rem_c = sub._collect_unspent()
+            self.tokens += rem_t
+            self.calls += rem_c
             self.frozen = False
 
     def to_dict(self) -> dict[str, Any]:

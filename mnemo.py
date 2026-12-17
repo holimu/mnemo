@@ -13,6 +13,7 @@ from core.ast_nodes import ast_to_dict
 from core.backends import SQLiteMemoryBackend
 from core.errors import MnemoError
 from core.gc import SemanticGC
+from core.interpreter import resume_checkpoint, run_source
 from core.memgraph import MemoryGraph
 from core.parser import parse_source
 from core.typechecker import check_source
@@ -59,6 +60,69 @@ def _cmd_check(args: argparse.Namespace) -> int:
             f"workflows={sum(1 for c in result.callables.values() if c.kind == 'workflow')})"
         )
     return 0
+
+
+def _cmd_run(args: argparse.Namespace) -> int:
+    path = Path(args.file)
+    source = path.read_text(encoding="utf-8")
+    entry_args = json.loads(args.args) if args.args else {}
+    try:
+        res = run_source(
+            source,
+            filename=str(path),
+            workflow_name=args.entry,
+            entry_args=entry_args,
+            db_path=args.db,
+            vault_path=args.vault,
+            checkpoint_path=args.checkpoint,
+            trace_enabled=args.trace,
+        )
+    except MnemoError as err:
+        return _emit_error(err.with_source(source), as_json=args.json)
+
+    if args.json:
+        print(json.dumps(res.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        for line in res.prints:
+            print(line)
+        if args.trace and res.trace:
+            print("--- TRACE ---")
+            for ev in res.trace:
+                print(json.dumps(ev, ensure_ascii=False))
+        if res.status == "suspended":
+            ckpt_msg = f" -> saved checkpoint to {args.checkpoint}" if args.checkpoint else ""
+            print(f"[SUSPENDED] effect={res.checkpoint.suspended_effect} key={res.checkpoint.suspended_key}{ckpt_msg}")
+    return res.exit_code
+
+
+def _cmd_resume(args: argparse.Namespace) -> int:
+    try:
+        human_input = json.loads(args.input)
+    except json.JSONDecodeError:
+        human_input = args.input
+    try:
+        res = resume_checkpoint(
+            args.checkpoint,
+            human_input=human_input,
+            db_path=args.db,
+            vault_path=args.vault,
+            trace_enabled=args.trace,
+        )
+    except MnemoError as err:
+        return _emit_error(err, as_json=args.json)
+
+    if args.json:
+        print(json.dumps(res.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        for line in res.prints:
+            print(line)
+        if args.trace and res.trace:
+            print("--- TRACE ---")
+            for ev in res.trace:
+                print(json.dumps(ev, ensure_ascii=False))
+        if res.status == "suspended":
+            print(f"[SUSPENDED] effect={res.checkpoint.suspended_effect} key={res.checkpoint.suspended_key}")
+    return res.exit_code
 
 
 def _cmd_inspect_mem(args: argparse.Namespace) -> int:
@@ -132,6 +196,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_check.add_argument("file", help="Path to .mn source file")
     p_check.add_argument("--json", action="store_true", help="Emit machine-readable JSON output")
     p_check.set_defaults(func=_cmd_check)
+
+    p_run = sub.add_parser("run", help="Verify and execute a Mnemo workflow")
+    p_run.add_argument("file", help="Path to .mn source file")
+    p_run.add_argument("--db", default=None, help="Path to SQLite memory database")
+    p_run.add_argument("--vault", default=None, help="Directory path for MarkdownVault export")
+    p_run.add_argument("--checkpoint", default="checkpoint.json", help="Checkpoint file path on AskHuman suspend")
+    p_run.add_argument("--entry", default=None, help="Workflow entrypoint name (default: main or first workflow)")
+    p_run.add_argument("--args", default=None, help="JSON object of workflow entry arguments")
+    p_run.add_argument("--trace", action="store_true", help="Include execution trace events")
+    p_run.add_argument("--json", action="store_true", help="Emit machine-readable JSON output")
+    p_run.set_defaults(func=_cmd_run)
+
+    p_resume = sub.add_parser("resume", help="Resume a suspended workflow from checkpoint.json")
+    p_resume.add_argument("checkpoint", help="Path to saved checkpoint.json")
+    p_resume.add_argument("--input", required=True, help="Human decision JSON or string")
+    p_resume.add_argument("--db", default=None, help="Override SQLite memory database path")
+    p_resume.add_argument("--vault", default=None, help="Override MarkdownVault directory path")
+    p_resume.add_argument("--trace", action="store_true", help="Include execution trace events")
+    p_resume.add_argument("--json", action="store_true", help="Emit machine-readable JSON output")
+    p_resume.set_defaults(func=_cmd_resume)
 
     p_inspect = sub.add_parser("inspect-mem", help="Inspect a SQLite memory graph database")
     p_inspect.add_argument("db", help="Path to SQLite memory DB")
