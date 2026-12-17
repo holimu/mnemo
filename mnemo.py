@@ -12,6 +12,7 @@ from typing import Any
 from core.ast_nodes import ast_to_dict
 from core.errors import MnemoError
 from core.parser import parse_source
+from core.typechecker import check_source
 
 
 def _emit_error(err: MnemoError, *, as_json: bool) -> int:
@@ -38,12 +39,36 @@ def _cmd_dump_ast(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_check(args: argparse.Namespace) -> int:
+    path = Path(args.file)
+    source = path.read_text(encoding="utf-8")
+    try:
+        result = check_source(source, filename=str(path))
+    except MnemoError as err:
+        return _emit_error(err.with_source(source), as_json=args.json)
+
+    if args.json:
+        print(json.dumps(result.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(
+            f"OK: {path} (lattice={result.lattice.name}, "
+            f"memories={len(result.memories)}, agents={len(result.agents)}, "
+            f"workflows={sum(1 for c in result.callables.values() if c.kind == 'workflow')})"
+        )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mnemo.py",
         description="Mnemo memory-first multi-agent language toolchain",
     )
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_check = sub.add_parser("check", help="Parse and statically verify a .mn file")
+    p_check.add_argument("file", help="Path to .mn source file")
+    p_check.add_argument("--json", action="store_true", help="Emit machine-readable JSON output")
+    p_check.set_defaults(func=_cmd_check)
 
     p_ast = sub.add_parser("dump-ast", help="Parse a .mn file and dump its AST")
     p_ast.add_argument("file", help="Path to .mn source file")
