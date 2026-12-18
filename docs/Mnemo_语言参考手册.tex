@@ -23,6 +23,7 @@
 \usepackage{titlesec}
 \usepackage{enumitem}
 \usepackage{caption}
+\usepackage{needspace}
 \usepackage{hyperref}
 
 % ---------- 字体配置（macOS / Linux / Overleaf 自动回退） ----------
@@ -100,6 +101,15 @@
 \setlength{\parskip}{3pt}
 \setlength{\emergencystretch}{2.2em}
 
+% ---------- 浮动体排版优化（避免表格/图片单独占页留下大块空白） ----------
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\bottomfraction}{0.80}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.82}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+
 % ---------- 自定义命令 ----------
 \newcommand{\code}[1]{\texttt{\small #1}}
 \newcommand{\kw}[1]{\textbf{\texttt{#1}}}
@@ -124,7 +134,7 @@
 
 \lstdefinestyle{mnemoStyle}{
   language=Mnemo,
-  basicstyle=\ttfamily\footnotesize,
+  basicstyle=\ttfamily\footnotesize\linespread{1.02}\selectfont,
   keywordstyle=\bfseries\color{MnBlue},
   commentstyle=\itshape\color{MnGray},
   stringstyle=\color{MnGreen},
@@ -140,14 +150,14 @@
   tabsize=4,
   xleftmargin=1.4em,
   xrightmargin=0.4em,
-  aboveskip=7pt,
-  belowskip=7pt,
+  aboveskip=5pt,
+  belowskip=5pt,
   columns=fullflexible
 }
 
 \lstdefinestyle{pyStyle}{
   language=Python,
-  basicstyle=\ttfamily\footnotesize,
+  basicstyle=\ttfamily\footnotesize\linespread{1.02}\selectfont,
   keywordstyle=\bfseries\color{MnBlue},
   commentstyle=\itshape\color{MnGray},
   stringstyle=\color{MnGreen},
@@ -163,14 +173,14 @@
   tabsize=4,
   xleftmargin=1.4em,
   xrightmargin=0.4em,
-  aboveskip=7pt,
-  belowskip=7pt,
+  aboveskip=5pt,
+  belowskip=5pt,
   columns=fullflexible
 }
 
 \lstdefinestyle{ebnfStyle}{
   language={},
-  basicstyle=\ttfamily\footnotesize,
+  basicstyle=\ttfamily\footnotesize\linespread{1.02}\selectfont,
   backgroundcolor=\color{MnPurple!4},
   frame=leftline,
   framerule=2pt,
@@ -180,14 +190,14 @@
   showstringspaces=false,
   xleftmargin=0.8em,
   xrightmargin=0.4em,
-  aboveskip=6pt,
-  belowskip=6pt,
+  aboveskip=5pt,
+  belowskip=5pt,
   columns=fullflexible
 }
 
 \lstdefinestyle{cliOut}{
   language={},
-  basicstyle=\ttfamily\footnotesize,
+  basicstyle=\ttfamily\footnotesize\linespread{1.02}\selectfont,
   backgroundcolor=\color{black!4},
   frame=single,
   rulecolor=\color{black!20},
@@ -196,14 +206,14 @@
   showstringspaces=false,
   xleftmargin=0.4em,
   xrightmargin=0.4em,
-  aboveskip=5pt,
-  belowskip=7pt,
+  aboveskip=4pt,
+  belowskip=5pt,
   columns=fullflexible
 }
 
 \lstdefinestyle{errOut}{
   language={},
-  basicstyle=\ttfamily\footnotesize,
+  basicstyle=\ttfamily\footnotesize\linespread{1.02}\selectfont,
   backgroundcolor=\color{MnErrBg},
   frame=single,
   rulecolor=\color{MnErrBorder!55},
@@ -212,8 +222,8 @@
   showstringspaces=false,
   xleftmargin=0.4em,
   xrightmargin=0.4em,
-  aboveskip=5pt,
-  belowskip=7pt,
+  aboveskip=4pt,
+  belowskip=5pt,
   columns=fullflexible
 }
 
@@ -237,7 +247,6 @@
   title={#1},
   boxrule=0.7pt,
   arc=2pt,
-  breakable,
   before upper=\raggedright,
   left=8pt,right=8pt,top=5pt,bottom=5pt
 }
@@ -271,7 +280,9 @@
 
 % ---------- 目录 ----------
 \pagenumbering{roman}
-\tableofcontents
+{\small\linespread{0.96}\selectfont
+\setlength{\parskip}{0pt}
+\tableofcontents}
 \clearpage
 \pagenumbering{arabic}
 
@@ -298,13 +309,20 @@
 
 表~\ref{tab:comparison} 从六个工程维度将 Mnemo 与主流开源多智能体编排框架、开源记忆中间件及开源 LLM 编程框架进行横向对比。
 
-\begin{table}[htbp]
+\begin{table}[htb!]
   \centering
   \caption{Mnemo 与主流开源多智能体及记忆框架的设计对比}
   \label{tab:comparison}
   \footnotesize
-  \renewcommand{\arraystretch}{1.25}
-  \begin{tabularx}{\textwidth}{>{\bfseries\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{1.16}
+  \begin{tabularx}{\textwidth}{
+    >{\bfseries\raggedright\arraybackslash}p{2.1cm}
+    >{\hsize=0.95\hsize\raggedright\arraybackslash}X
+    >{\hsize=0.85\hsize\raggedright\arraybackslash}X
+    >{\hsize=0.80\hsize\raggedright\arraybackslash}X
+    >{\hsize=1.40\hsize\raggedright\arraybackslash}X
+  }
     \toprule
     \textbf{工程维度} & \textbf{LangGraph / AutoGen / CrewAI} & \textbf{Mem0 / Letta (MemGPT)} & \textbf{DSPy / SGLang} & \textbf{Mnemo (v1.1)} \\
     \midrule
@@ -320,25 +338,25 @@
 
 在工程实现上，Mnemo 采用“核心语言与静态验证前端（Layer 1）+ 记忆图与可挂起运行时内核（Layer 2）+ 可插拔存储与模型驱动（Layer 3）”的三层架构（图~\ref{fig:arch}）。整个编译器与运行时核心（\code{mnemo.py} 与 \code{core/}）严格仅使用 Python 3.10+ 标准库，零第三方运行时依赖，默认提供离线确定性模拟后端用于稳定测试，同时内建零依赖的 OpenAI 兼容协议驱动以直接接入真实大模型。
 
-\begin{figure}[htbp]
+\begin{figure}[htb!]
   \centering
   \begin{tikzpicture}[
-    node distance=0.45cm,
+    node distance=0.38cm,
     layer/.style={
       rectangle, rounded corners=3pt, draw=#1!75, fill=#1!6,
-      line width=0.8pt, text width=13.2cm, align=left, inner sep=7pt, font=\footnotesize
+      line width=0.8pt, text width=14.8cm, align=left, inner sep=6pt, font=\footnotesize
     },
     arr/.style={-{Stealth[length=2.2mm]}, thick, color=MnGray}
   ]
     \node[layer=MnTeal] (L3) {
       {\bfseries\sffamily\small Layer 3：可插拔驱动与应用适配层（Pluggable Drivers）}\\[2pt]
-      \code{MemoryBackend}（InMemory / SQLite / MarkdownVault）\quad$|$\quad \code{SandboxDriver}（CoW VirtualFS / TempDir）\\
-      \code{ModelProvider}（DeterministicOffline / OpenAI 兼容协议）\quad$|$\quad \code{EffectHandler}（CLI / JSON / Checkpoint-Resume）
+      \code{MemoryBackend}（InMemory / SQLite / MarkdownVault）\;$|$\;\code{SandboxDriver}（CoW VirtualFS / TempDir）\\
+      \code{ModelProvider}（Offline / OpenAI 兼容协议）\;$|$\;\code{EffectHandler}（CLI / JSON / Checkpoint-Resume）
     };
     \node[layer=MnBlue, below=of L3] (L2) {
       {\bfseries\sffamily\small Layer 2：版本化记忆图与可挂起运行时内核（Mnemo VM）}\\[2pt]
-      内容寻址版本图（\code{memgraph.py}）\quad$|$\quad 独立元数据与短编号视图（\code{view}）\quad$|$\quad 作用域沙箱与预算守恒\\
-      受控摘要压缩（\code{compact}）\quad$|$\quad 确定性调用日志重放（\code{effects.py}）\quad$|$\quad 过期清理与冲突检查（\code{gc.py}）
+      内容寻址版本图（\code{memgraph.py}）\;\;$|$\;\;独立元数据与短编号视图（\code{view}）\;\;$|$\;\;作用域沙箱与预算守恒\\
+      受控摘要压缩（\code{compact}）\;\;$|$\;\;确定性调用日志重放（\code{effects.py}）\;\;$|$\;\;过期清理与冲突检查（\code{gc.py}）
     };
     \node[layer=MnPurple, below=of L2] (L1) {
       {\bfseries\sffamily\small Layer 1：核心语言前端与静态安全检查器（Core PL Frontend）}\\[2pt]
@@ -383,6 +401,7 @@ Mnemo 将记忆按工程用途内建为四个独立层级：\code{rule}（默认
 
 下面是一段 30 余行即可读懂的 Mnemo 入门程序：定义智能客服记忆空间 \code{SupportMem}（含两条不可丢失的核心规则、一条带写入校验的 FAQ 事实表与短期对话记录），在向客服模型构造上下文视图时自动隐藏编辑者字段，并在压缩对话日志时强制保留公司核心规则。
 
+\needspace{10\baselineskip}
 \begin{lstlisting}[style=mnemoStyle,caption={入门示例：带核心规则保护与匿名视图的智能客服工作流}]
 lattice Trust {
     Trusted < Verified < Empirical < Untrusted;
@@ -431,6 +450,7 @@ workflow main() -> string effects [InvokeModel] {
 
 实际运行该程序输出：\code{DIGEST\_KEEPS\_POLICY: True} 与 \code{BOT\_REPLY: SupportBot.reply:ok[[MUST RULES]]}。若开发者在 \code{compact(...)} 中遗漏 \code{SupportMem.policy}，或尝试把 \code{@Untrusted} 记录直接写入 \code{SupportMem.faq}，编译器在运行前即会报错拦截。
 
+\needspace{12\baselineskip}
 \subsubsection{关键字和运算符}
 
 Mnemo 严格控制保留字规模，共设置 \textbf{36 个固定保留字}，另设 \textbf{11 个上下文关键词}（\code{rule}、\code{fact}、\code{lesson}、\code{episode}、\code{pinned}、\code{key}、\code{on\_write}、\code{half\_life}、\code{reads}、\code{writes}、\code{caps}），仅在对应声明头中识别，不占用普通变量命名空间。关键字与运算符按语义分组如下：
@@ -465,7 +485,7 @@ parallel, effects, perform, declassify, requires       # 多智能体、沙箱�
 
 词法分析器将全部 34 条正则表达式规则按确定优先级编译为统一正则引擎，自上而下进行最长前缀匹配。特别地，元属性访问符 \code{DOT\_AT}（\code{.@}）排在 \code{DOT}（\code{.}）与 \code{AT}（\code{@}）之前，确保 \code{item.@provenance} 与可信度标注 \code{expr @ Verified} 不会产生歧义；\code{FLOAT} 排在 \code{INT} 之前。完整词法规则如表~\ref{tab:lex-rules} 所示。
 
-\begin{table}[htbp]
+\begin{table}[htb!]
   \centering
   \caption{Mnemo 词法规则优先级表（共 34 条，与 \code{core/lexer.py} 同步）}
   \label{tab:lex-rules}
@@ -767,6 +787,7 @@ $\mathrm{evaluate}\sem{\kw{view}\;\{\mathrm{must}, \mathrm{facts}, \mathrm{recal
 % ============================================================================
 % 3 编译器与运行时实现
 % ============================================================================
+\needspace{8\baselineskip}
 \section{编译器与运行时实现}
 
 Mnemo 编译器与运行时内核全部采用 Python 3.10+ 标准库手工实现（零第三方依赖），整体流水线包括\textbf{词法分析（\code{core/lexer.py}）$\to$ 语法分析（\code{core/parser.py}）$\to$ 静态语义与安全验证（\code{core/typechecker.py}）$\to$ 记忆图与可挂起 VM 执行（\code{core/interpreter.py}、\code{core/memgraph.py}、\code{core/effects.py}）}四个阶段。
@@ -842,7 +863,7 @@ def parse_memory_decl(self) -> MemoryDecl:
 
 静态检查器 \code{TypeChecker} 在两遍遍历中完成验证：第一遍收集全局安全格、结构体、记忆空间各层 Schema（校验主键字段必在 Schema 中定义）、智能体权限与函数签名；第二遍以栈式符号表 \code{\_scopes} 深度优先检查每个工作流与函数体。每个表达式求值结果由 \code{TypedVal(ty, prov, is\_scoped, caps, pinned\_version, read\_layers)} 表示。表~\ref{tab:static-probes} 汇总了编译器在运行模型前即可静态拦截的 7 类常见高危缺陷，所有报错均支持 \code{--json} 结构化输出，便于外部工具自动解析和修复。
 
-\begin{table}[htbp]
+\begin{table}[htb!]
   \centering
   \caption{Mnemo 编译期 7 类静态安全检查矩阵}
   \label{tab:static-probes}
@@ -867,7 +888,7 @@ def parse_memory_decl(self) -> MemoryDecl:
 
 \code{SecurityLattice}（\code{core/lattice.py}）在初始化时对所有偏序链执行 DFS 环路检测，计算每个节点的传递闭包并验证唯一底元与任意对唯一最小上界 \code{join(a, b)}。图~\ref{fig:ifc-flow} 展示了 Mnemo 在编译期阻止“不可信网页文本通过摘要污染可信知识库”的数据流门禁路径。
 
-\begin{figure}[htbp]
+\begin{figure}[htb!]
   \centering
   \begin{tikzpicture}[
     node distance=0.85cm and 0.7cm,
@@ -915,7 +936,7 @@ if cand_sym != proof_v_sym:
 
 图~\ref{fig:replay-flow} 展示了跨进程暂停与零重复调用恢复的完整状态流：每次运行都在持久化存储之上建立一份临时事务缓冲（Overlay）；首次运行遇到 \code{perform AskHuman} 时丢弃未提交缓冲、关闭全部沙箱并输出 \code{checkpoint.json}（退出码 3）；第二次进程 \code{resume} 时按确定性调用路径键（如 \code{main.par\#1.risk\_team\#0:InvokeModel}）直接命中日志缓存，做到暂停前昂贵的模型调用严格只执行 1 次、恢复后 0 次重复调用。
 
-\begin{figure}[htbp]
+\begin{figure}[htb!]
   \centering
   \begin{tikzpicture}[
     node distance=0.6cm and 0.85cm,
@@ -972,6 +993,7 @@ workflow main() -> string {
 }
 \end{lstlisting}
 
+\needspace{11\baselineskip}
 \paragraph{编译检查结果（退出码 1，运行模型前即拦截）}
 \begin{lstlisting}[style=errOut]
 $ python3 mnemo.py check ex1_anti_laundering_bad.mn
@@ -1083,6 +1105,7 @@ workflow main() -> int {
 }
 \end{lstlisting}
 
+\needspace{8\baselineskip}
 \paragraph{实测运行输出（退出码 0）}
 \begin{lstlisting}[style=cliOut]
 $ python3 mnemo.py run ex2_retract_policy.mn
@@ -1179,6 +1202,7 @@ HOTFIX_MERGED: True
 BUDGET_START: 1000 BUDGET_AFTER_REFUND: 970
 \end{lstlisting}
 
+\needspace{12\baselineskip}
 \paragraph{防“审查通过后篡改代码”编译期拦截实测（退出码 1）}
 假如有人在审查签发 \code{witness\_v1: Witness<v1, r0>} 后又修改快照生成了 \code{patch\_v2: Snapshot<v2>}，却试图拿旧凭证执行 \code{merge(base = CodebaseMem, cand = patch\_v2, proof = witness\_v1)}，编译器无需运行程序即刻报错：
 \begin{lstlisting}[style=errOut]
@@ -1209,8 +1233,9 @@ VersionMismatchError[E2011]: merge() rejected stale witness: candidate has versi
   \item \textbf{进程 B（数小时后恢复）}：DBA 总监选定 \code{risk\_team} 方案，执行 \code{mnemo.py resume} 注入人工裁决。VM 按调用路径重放日志——\textbf{两位架构师的模型调用 100\% 命中缓存（\code{live\_agent\_calls = 0, replayed\_agent\_calls = 2}），既不重复花钱，也不会因模型输出随机性改变之前已经给人工审阅过的方案}；随后将裁决以最高可信等级 \code{@Trusted} 同时落盘至 SQLite 记忆图与人类可读的 Markdown Vault。
 \end{enumerate}
 
+\needspace{14\baselineskip}
 \paragraph{跨进程实测输出（进程 A 退出码 3，进程 B 退出码 0）}
-\begin{lstlisting}[style=cliOut]
+\begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{1.02}\selectfont]
 $ python3 mnemo.py run ex5_complex_release_gate.mn \
     --checkpoint ex5.ckpt.json --db ex5.sqlite --vault ./ex5_vault \
     --args '{"migration_topic":"order_db_sharding"}'
@@ -1237,7 +1262,7 @@ $ python3 mnemo.py resume ex5.ckpt.json --input '{"choice":"risk_team"}' --json
 \paragraph{持久化记忆图与 Markdown Vault 审计产物实测}
 工作流完成后，既可通过 \code{inspect-mem} 审计 SQLite 记忆图节点与内容寻址哈希，也可直接在本地 Obsidian/编辑器中打开自动生成的带 YAML Frontmatter 的 Markdown 文件：
 
-\begin{lstlisting}[style=cliOut]
+\begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{1.02}\selectfont]
 $ python3 mnemo.py inspect-mem ex5.sqlite --graph
 Memory DB: ex5.sqlite (nodes=3, hash=aacbec062503)
   - [FACT] fact-0003 (ReleaseMem.decisions) status=Active prov=@Trusted strength=1.0 v1
@@ -1276,7 +1301,10 @@ version: 1
 \section{参考文献}
 \begingroup
 \renewcommand{\section}[2]{}%
+\small\linespread{1.05}\selectfont
 \begin{thebibliography}{12}
+  \setlength{\itemsep}{1.5pt}
+  \setlength{\parskip}{0pt}
   \bibitem{plp} 麦中凡, 吕卫锋. 程序设计语言原理（第 2 版）[M]. 北京: 北京航空航天大学出版社, 2011.
   \bibitem{langgraph} LangChain AI. LangGraph: Building Stateful, Multi-Actor Applications with LLMs [EB/OL]. \url{https://github.com/langchain-ai/langgraph}, 2024.
   \bibitem{autogen} Wu Q, Bansal G, Zhang J, et al. AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation [J]. arXiv preprint arXiv:2308.08155, 2023.
@@ -1301,7 +1329,7 @@ version: 1
 
 以下为第 4.4 节“双方案并行沙箱修 Bug 与审查凭证合并”的完整可运行 Mnemo 源码：
 
-\begin{lstlisting}[style=mnemoStyle]
+\begin{lstlisting}[style=mnemoStyle,basicstyle=\ttfamily\scriptsize\linespread{0.94}\selectfont,aboveskip=3pt,belowskip=3pt]
 lattice Trust {
     Trusted < Verified < Empirical < Untrusted;
 }
@@ -1383,7 +1411,7 @@ workflow main(total_budget: Budget) -> bool effects [InvokeModel] {
 
 以下为第 4.5 节“生产数据库迁移审批流水线（跨进程暂停与零重复恢复）”的完整可运行 Mnemo 源码：
 
-\begin{lstlisting}[style=mnemoStyle]
+\begin{lstlisting}[style=mnemoStyle,basicstyle=\ttfamily\scriptsize\linespread{1.0}\selectfont]
 lattice Trust {
     Trusted < Verified < Empirical < Untrusted;
 }
@@ -1452,7 +1480,7 @@ workflow main(migration_topic: string) -> string effects [InvokeModel, AskHuman]
 
 摘自 \code{core/lexer.py}：按优先级排列的正则规则表与精确维护行列 \code{Span} 的主扫描循环。
 
-\begin{lstlisting}[style=pyStyle]
+\begin{lstlisting}[style=pyStyle,basicstyle=\ttfamily\scriptsize\linespread{1.0}\selectfont]
 LEXICAL_RULES: Final[list[tuple[str, str]]] = [
     ("WHITESPACE", r"[ \t\r\n]+"),
     ("LINE_COMMENT", r"//[^\n]*"),
@@ -1523,7 +1551,7 @@ def tokenize(source: str, filename: str = "<input>") -> list[Token]:
 
 摘自 \code{core/parser.py}：顶层分发、安全格解析与声明式 \code{view} / \code{compact} 表达式解析。
 
-\begin{lstlisting}[style=pyStyle]
+\begin{lstlisting}[style=pyStyle,basicstyle=\ttfamily\scriptsize\linespread{1.0}\selectfont]
 def parse_top_decl(self) -> TopDecl:
     """EBNF: top_decl ::= lattice_decl | struct_decl | memory_decl | agent_decl
              | tool_decl | declassify_decl | func_decl | workflow_decl | const_decl ;"""
@@ -1582,7 +1610,7 @@ def parse_compact_expr(self) -> CompactExpr:
 
 摘自 \code{core/typechecker.py}（预算临时借用冻结与退回检查）与 \code{core/effects.py}（确定性调用路径重放日志）。
 
-\begin{lstlisting}[style=pyStyle]
+\begin{lstlisting}[style=pyStyle,basicstyle=\ttfamily\scriptsize\linespread{1.0}\selectfont]
 # core/typechecker.py: using sub = carve(parent_budget, ...) 临时借用与逃逸检查
 if isinstance(parent_expr, IdentExpr):
     parent_binding = self._lookup_var(parent_expr.name)
@@ -1611,7 +1639,7 @@ finally:
         parent_binding.frozen_by = None
 \end{lstlisting}
 
-\begin{lstlisting}[style=pyStyle]
+\begin{lstlisting}[style=pyStyle,basicstyle=\ttfamily\scriptsize\linespread{1.0}\selectfont]
 # core/effects.py: 确定性调用路径键生成器与重放日志（Durable Effect Replay）
 class EffectPathStack:
     def __init__(self, root: str = "main") -> None:
