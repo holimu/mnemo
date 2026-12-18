@@ -1,0 +1,45 @@
+// Scholar Assistant Workflow 2: Grounded Literature Q&A under Controlled Memory View
+
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory ScholarMem {
+    rule rules pinned = [
+        "Never fabricate citations, paper IDs, metrics, or experimental results",
+        "Always distinguish verified paper findings from synthesis hypotheses",
+        "Flag conflicting experimental findings across papers instead of silently overwriting"
+    ];
+    fact claims: PaperClaim key(claim_key) {
+        claim_key: string,
+        paper_id: string,
+        finding: string,
+        metric: string,
+        author: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    lesson insights: ResearchLesson key(pattern) {
+        pattern: string,
+        advice: string
+    } half_life(14);
+    episode notes;
+}
+
+agent ResearchAdvisor reads [ScholarMem.rules, ScholarMem.claims, ScholarMem.insights]
+                      writes [ScholarMem.notes]
+                      effects [InvokeModel];
+
+workflow ask_question(topic: string, question: string) -> string effects [InvokeModel] {
+    let ctx = view {
+        must:   ScholarMem.rules,
+        facts:  ScholarMem.claims.active(claim_key == topic),
+        recall: ScholarMem.insights.query(question, top_k = 3),
+        strip:  ["author"],
+        budget: 2048
+    };
+    print("VIEW_RULES:", ctx.rule_count, "ACTIVE_CLAIMS:", ctx.fact_count, "RECALLED_LESSONS:", ctx.lesson_count);
+    let answer = ResearchAdvisor.run(ctx, question);
+    print("ANSWER:", answer);
+    return answer;
+}

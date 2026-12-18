@@ -19,6 +19,7 @@ checkpoint*.json
 review_bundle.txt
 vault_out/
 tmp_vault/
+scholar_data/
 
 # OS & editor files
 .DS_Store

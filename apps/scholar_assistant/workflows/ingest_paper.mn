@@ -1,0 +1,83 @@
+// Scholar Assistant Workflow 1: Critical Paper Ingestion, Contradiction Tracking & Anti-Zombie Distill
+
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory ScholarMem {
+    rule rules pinned = [
+        "Never fabricate citations, paper IDs, metrics, or experimental results",
+        "Always distinguish verified paper findings from synthesis hypotheses",
+        "Flag conflicting experimental findings across papers instead of silently overwriting"
+    ];
+    fact claims: PaperClaim key(claim_key) {
+        claim_key: string,
+        paper_id: string,
+        finding: string,
+        metric: string,
+        author: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    lesson insights: ResearchLesson key(pattern) {
+        pattern: string,
+        advice: string
+    } half_life(14);
+    episode notes;
+}
+
+agent CriticalReader reads [ScholarMem.rules, ScholarMem.claims, ScholarMem.insights]
+                     writes [ScholarMem.notes]
+                     effects [InvokeModel];
+
+declassify verify_claim(raw: PaperClaim @ Untrusted) -> PaperClaim @ Verified {
+    requires raw.claim_key != "";
+    requires raw.paper_id != "";
+    requires raw.finding != "";
+    return raw;
+}
+
+workflow ingest_paper(
+    topic: string,
+    paper_id: string,
+    finding: string,
+    metric: string,
+    author: string,
+    abstract: string,
+    lesson_advice: string
+) -> string effects [InvokeModel] {
+    // 1. Validate untrusted external paper extract via pure deterministic declassify guard
+    let raw_claim = PaperClaim {
+        claim_key: topic,
+        paper_id: paper_id,
+        finding: finding,
+        metric: metric,
+        author: author
+    } @ Untrusted;
+    let verified = verify_claim(raw_claim);
+    let node = assert(ScholarMem.claims, verified);
+    print("INGESTED_NODE:", node.@ref, "PAPER:", paper_id, "PROVENANCE:", node.@provenance);
+
+    // 2. Construct clean memory view (out-of-band provenance hidden, author stripped for bias-free reading)
+    let ctx = view {
+        must:   ScholarMem.rules,
+        facts:  ScholarMem.claims.active(claim_key == topic),
+        recall: ScholarMem.insights.query(topic, top_k = 3),
+        strip:  ["author"],
+        budget: 2048
+    };
+    print("CONTEXT_FACTS_FOR_TOPIC:", ctx.fact_count, "LESSONS:", ctx.lesson_count);
+
+    // 3. Generate critical reading note via CriticalReader agent
+    let critique = CriticalReader.run(ctx, abstract);
+
+    // 4. Record verified takeaway into episode, compact preserving pinned rules, and distill (skips tombstones)
+    if lesson_advice != "" {
+        ScholarMem.notes.append(ResearchLesson { pattern: topic, advice: lesson_advice } @ Verified);
+    }
+    let summary = compact(ScholarMem.notes) preserving [ScholarMem.rules];
+    let distilled = distill(ScholarMem.notes, ScholarMem.insights);
+    print("DISTILLED_INSIGHTS:", len(distilled));
+    print("CRITIQUE:", critique);
+    return critique;
+}

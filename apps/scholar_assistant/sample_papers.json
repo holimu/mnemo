@@ -1,0 +1,29 @@
+[
+  {
+    "topic": "long_context_vs_rag",
+    "paper_id": "arXiv:2407.16833",
+    "finding": "Long-context LLMs outperform standard RAG on multi-hop document QA when context fits within 128k tokens",
+    "metric": "F1=78.4 vs RAG 71.2 (+7.2)",
+    "author": "Li et al. (2024)",
+    "abstract": "We systematically compare long-context LLMs against retrieval-augmented generation across long-document QA benchmarks. When full source documents fit inside the window, long-context models outperform chunked RAG in recall-sensitive multi-hop reasoning, at higher per-query latency.",
+    "lesson_advice": "Prefer full-context over naive top-k chunking when corpus fits in window and multi-hop recall matters"
+  },
+  {
+    "topic": "long_context_vs_rag",
+    "paper_id": "arXiv:2410.05983",
+    "finding": "Structured hybrid RAG surpasses 128k long-context models on noisy enterprise corpora due to lost-in-the-middle degradation",
+    "metric": "ExactMatch=81.6 vs LongCtx 73.9 (+7.7), 6x lower cost",
+    "author": "Yu et al. (2024)",
+    "abstract": "Contrary to prior clean-benchmark studies, we evaluate long-context models under high distractor ratios and conflicting document versions. Hybrid retrieval with explicit filtering beats raw long-context on both accuracy and token cost.",
+    "lesson_advice": "Under high distractor noise or versioned corpora, use structured retrieval with active-version filtering instead of dumping raw context"
+  },
+  {
+    "topic": "agent_memory_governance",
+    "paper_id": "arXiv:2502.09104",
+    "finding": "Explicit epistemic separation of rules, facts, and episodic traces prevents prompt-injection laundering during memory compaction",
+    "metric": "InjectionSuccessRate reduced from 34.0% to 0.0%",
+    "author": "Chen et al. (2025)",
+    "abstract": "We study failure modes of autonomous agent memory summarization. Without provenance tracking and tombstone-aware distillation, untrusted web observations and previously retracted facts frequently re-enter long-term memory.",
+    "lesson_advice": "Always enforce non-amplifying compaction and tombstone checks before distilling episodic traces into long-term lessons"
+  }
+]
