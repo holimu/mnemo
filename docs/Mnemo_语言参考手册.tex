@@ -1,141 +1,188 @@
 % !TEX program = xelatex
-\documentclass[11pt,a4paper]{article}
+% ============================================================================
+% Mnemo 语言设计与实现报告（参考手册）
+% 编译方式（任选其一）：
+%   tectonic -X compile docs/Mnemo_语言参考手册.tex --outdir docs
+%   xelatex -interaction=nonstopmode docs/Mnemo_语言参考手册.tex
+% ============================================================================
+\documentclass[11pt,a4paper,UTF8,scheme=plain]{ctexart}
 
-% ==================== 编码、中文与字体设置 ====================
-\usepackage[UTF8,heading=true,scheme=plain]{ctex}
-\usepackage{fontspec}
-\IfFontExistsTF{Songti SC}{%
-  \setCJKmainfont[AutoFakeBold=2.0]{Songti SC}%
-  \setCJKsansfont[AutoFakeBold=2.0]{STHeiti}%
-  \setCJKmonofont{STHeiti}%
-}{%
-  \IfFontExistsTF{Noto Serif CJK SC}{%
-    \setCJKmainfont{Noto Serif CJK SC}%
-    \setCJKsansfont{Noto Sans CJK SC}%
-    \setCJKmonofont{Noto Sans Mono CJK SC}%
-  }{}%
-}
-\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{}
-\IfFontExistsTF{Menlo}{\setmonofont[Scale=0.86]{Menlo}}{}
+% ---------- 基础宏包 ----------
+\usepackage{geometry}
+\geometry{left=2.4cm,right=2.4cm,top=2.5cm,bottom=2.5cm,headheight=14pt}
 
-% ==================== 页面版式与页眉页脚 ====================
-\usepackage[top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.5cm]{geometry}
-\usepackage{fancyhdr}
-\pagestyle{fancy}
-\fancyhf{}
-\fancyhead[C]{\small\sffamily Mnemo 语言参考手册}
-\fancyhead[R]{\small\sffamily 第 \thepage\ 页}
-\renewcommand{\headrulewidth}{0.6pt}
-\renewcommand{\footrulewidth}{0pt}
-\setlength{\headheight}{15pt}
-
-% ==================== 数学、表格、列表与超链接 ====================
-\usepackage{amsmath,amssymb,amsthm,mathtools}
-\usepackage{booktabs,longtable,array,tabularx}
-\usepackage{enumitem}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs,longtable,tabularx,multirow,array}
 \usepackage{xcolor}
 \usepackage{listings}
-\usepackage{tcolorbox}
 \usepackage{tikz}
-\usetikzlibrary{positioning,shapes.geometric,arrows.meta,fit}
-\usepackage[colorlinks=true,linkcolor=blue!60!black,urlcolor=blue!60!black,citecolor=blue!60!black,bookmarksnumbered=true]{hyperref}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+\usepackage{tcolorbox}
+\tcbuselibrary{breakable,skins}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{hyperref}
 
+% ---------- 字体配置（macOS / Linux / Overleaf 自动回退） ----------
+\IfFontExistsTF{Songti SC}{
+  \setCJKmainfont[BoldFont={STHeiti},ItalicFont={Kaiti SC}]{Songti SC}
+  \setCJKsansfont[AutoFakeBold=2.0]{STHeiti}
+  \setCJKmonofont{STXihei}
+}{
+  \IfFontExistsTF{Noto Serif CJK SC}{
+    \setCJKmainfont{Noto Serif CJK SC}
+    \setCJKsansfont{Noto Sans CJK SC}
+    \setCJKmonofont{Noto Sans Mono CJK SC}
+  }{}
+}
+\IfFontExistsTF{Times New Roman}{
+  \setmainfont{Times New Roman}
+}{}
+\IfFontExistsTF{Menlo}{
+  \setmonofont[Scale=0.86]{Menlo}
+}{
+  \IfFontExistsTF{DejaVu Sans Mono}{
+    \setmonofont[Scale=0.86]{DejaVu Sans Mono}
+  }{}
+}
+
+% ---------- 中文本地化名称 ----------
 \renewcommand{\contentsname}{目录}
 \renewcommand{\figurename}{图}
 \renewcommand{\tablename}{表}
 \renewcommand{\lstlistingname}{代码清单}
 
-% ==================== 段落与章节样式 ====================
-\linespread{1.35}
-\setlength{\parindent}{2em}
-\setlength{\parskip}{0.25em}
-\ctexset{
-  section = {
-    format = \Large\bfseries\centering\sffamily,
-    name = {, },
-    number = \arabic{section},
-    beforeskip = 1.6em,
-    afterskip = 1.0em,
-  },
-  subsection = {
-    format = \large\bfseries\sffamily,
-    beforeskip = 1.1em,
-    afterskip = 0.5em,
-  },
-  subsubsection = {
-    format = \normalsize\bfseries\sffamily,
-    beforeskip = 0.8em,
-    afterskip = 0.35em,
-  },
+% ---------- 配色方案 ----------
+\definecolor{MnBlue}{HTML}{1B3B6F}
+\definecolor{MnTeal}{HTML}{0E6B74}
+\definecolor{MnPurple}{HTML}{5B2C6F}
+\definecolor{MnGray}{HTML}{4A5568}
+\definecolor{MnBg}{HTML}{F7F9FC}
+\definecolor{MnBorder}{HTML}{D6DEE8}
+\definecolor{MnWarnBg}{HTML}{FFF8EB}
+\definecolor{MnWarnBorder}{HTML}{D97706}
+\definecolor{MnErrBg}{HTML}{FEF2F2}
+\definecolor{MnErrBorder}{HTML}{DC2626}
+\definecolor{MnGreen}{HTML}{1E7E34}
+\definecolor{MnOrange}{HTML}{B45309}
+
+% ---------- 超链接与目录 ----------
+\hypersetup{
+  colorlinks=true,
+  linkcolor=MnBlue,
+  urlcolor=MnTeal,
+  citecolor=MnBlue,
+  pdftitle={Mnemo 多智能体编程语言设计与实现报告},
+  pdfauthor={Mnemo Language Project}
 }
 
-% ==================== 颜色与代码块样式 ====================
-\definecolor{mnBg}{RGB}{248,250,252}
-\definecolor{mnFrame}{RGB}{203,213,225}
-\definecolor{mnKw}{RGB}{29,78,216}
-\definecolor{mnType}{RGB}{126,34,206}
-\definecolor{mnComment}{RGB}{100,116,139}
-\definecolor{mnStr}{RGB}{21,128,61}
-\definecolor{mnEbnfBg}{RGB}{252,250,255}
-\definecolor{mnEbnfText}{RGB}{107,33,168}
+% ---------- 页眉与页脚 ----------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{MnGray} Mnemo 语言设计与实现报告}
+\fancyhead[R]{\small\color{MnGray} 第 \thepage\ 页}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
 
+% ---------- 标题格式（贴合清晰现代的工程设计报告风格） ----------
+\titleformat{\section}{\Large\bfseries\sffamily\color{MnBlue}}{\thesection}{0.8em}{}[\vspace{2pt}\titlerule]
+\titleformat{\subsection}{\large\bfseries\sffamily\color{MnBlue}}{\thesubsection}{0.7em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\sffamily\color{MnTeal}}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{16pt}{8pt}
+\titlespacing*{\subsection}{0pt}{12pt}{5pt}
+\titlespacing*{\subsubsection}{0pt}{9pt}{4pt}
+
+% ---------- 行距与段落 ----------
+\linespread{1.22}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{3pt}
+\setlength{\emergencystretch}{2.2em}
+
+% ---------- 自定义命令 ----------
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\kw}[1]{\textbf{\texttt{#1}}}
+\newcommand{\dom}[1]{\mathrm{#1}}
+\newcommand{\sem}[1]{[\![ #1 ]\!]}
+
+% ---------- 代码块样式 ----------
 \lstdefinelanguage{Mnemo}{
   morekeywords={
     int,float,bool,string,true,false,
     let,const,struct,func,if,else,for,in,return,print,
     memory,private,tenant,
     view,compact,preserving,assert,supersede,retract,
-    lattice,agent,tool,workflow,using,sandbox,parallel,effects,perform,declassify,requires
-  },
-  morekeywords=[2]{
-    rule,fact,lesson,episode,pinned,key,on_write,half_life,reads,writes,caps,
-    Budget,Principal,Snapshot,Pinned,Witness,View,Diff,Sandbox,List,
-    Trusted,Verified,Empirical,Untrusted,InvokeModel,AskHuman,EmitEvent,
-    pin,fork,commit,pending,split,join_budget,carve,merge,promote,diff,distill,decay,abort,open_sandboxes,len,str,contains
+    lattice,agent,tool,workflow,using,sandbox,parallel,effects,perform,declassify,requires,
+    rule,fact,lesson,episode,pinned,key,on_write,half_life,reads,writes,caps
   },
   sensitive=true,
   morecomment=[l]{//},
   morecomment=[s]{/*}{*/},
-  morestring=[b]",
+  morestring=[b]"
 }
 
-\lstdefinestyle{mnemoCode}{
+\lstdefinestyle{mnemoStyle}{
   language=Mnemo,
   basicstyle=\ttfamily\footnotesize,
-  keywordstyle=\color{mnKw}\bfseries,
-  keywordstyle=[2]\color{mnType},
-  commentstyle=\color{mnComment}\itshape,
-  stringstyle=\color{mnStr},
-  backgroundcolor=\color{mnBg},
+  keywordstyle=\bfseries\color{MnBlue},
+  commentstyle=\itshape\color{MnGray},
+  stringstyle=\color{MnGreen},
+  backgroundcolor=\color{MnBg},
   frame=single,
-  rulecolor=\color{mnFrame},
+  rulecolor=\color{MnBorder},
   numbers=left,
-  numberstyle=\tiny\color{mnComment},
+  numberstyle=\tiny\color{MnGray},
   numbersep=8pt,
   breaklines=true,
   breakatwhitespace=false,
-  tabsize=4,
   showstringspaces=false,
-  xleftmargin=1.8em,
-  framexleftmargin=1.4em,
-  aboveskip=0.8em,
-  belowskip=0.8em,
+  tabsize=4,
+  xleftmargin=1.4em,
+  xrightmargin=0.4em,
+  aboveskip=7pt,
+  belowskip=7pt,
+  columns=fullflexible
+}
+
+\lstdefinestyle{pyStyle}{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\bfseries\color{MnBlue},
+  commentstyle=\itshape\color{MnGray},
+  stringstyle=\color{MnGreen},
+  backgroundcolor=\color{MnBg},
+  frame=single,
+  rulecolor=\color{MnBorder},
+  numbers=left,
+  numberstyle=\tiny\color{MnGray},
+  numbersep=8pt,
+  breaklines=true,
+  breakatwhitespace=false,
+  showstringspaces=false,
+  tabsize=4,
+  xleftmargin=1.4em,
+  xrightmargin=0.4em,
+  aboveskip=7pt,
+  belowskip=7pt,
+  columns=fullflexible
 }
 
 \lstdefinestyle{ebnfStyle}{
   language={},
-  basicstyle=\ttfamily\footnotesize\color{mnEbnfText},
-  backgroundcolor=\color{mnEbnfBg},
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{MnPurple!4},
   frame=leftline,
   framerule=2pt,
-  rulecolor=\color{mnType!50},
+  rulecolor=\color{MnPurple!60},
   numbers=none,
   breaklines=true,
-  columns=flexible,
+  showstringspaces=false,
   xleftmargin=0.8em,
-  framexleftmargin=0.4em,
-  aboveskip=0.6em,
-  belowskip=0.6em,
+  xrightmargin=0.4em,
+  aboveskip=6pt,
+  belowskip=6pt,
+  columns=fullflexible
 }
 
 \lstdefinestyle{cliOut}{
@@ -145,353 +192,317 @@
   frame=single,
   rulecolor=\color{black!20},
   numbers=none,
-  xleftmargin=0.4em,
-  framexleftmargin=0.4em,
   breaklines=true,
-  columns=flexible,
-  aboveskip=0.5em,
-  belowskip=0.8em,
+  showstringspaces=false,
+  xleftmargin=0.4em,
+  xrightmargin=0.4em,
+  aboveskip=5pt,
+  belowskip=7pt,
+  columns=fullflexible
 }
 
-\lstset{style=mnemoCode}
+\lstdefinestyle{errOut}{
+  language={},
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{MnErrBg},
+  frame=single,
+  rulecolor=\color{MnErrBorder!55},
+  numbers=none,
+  breaklines=true,
+  showstringspaces=false,
+  xleftmargin=0.4em,
+  xrightmargin=0.4em,
+  aboveskip=5pt,
+  belowskip=7pt,
+  columns=fullflexible
+}
 
-\newtcolorbox{mnemonote}[1][设计要点]{
-  colback=blue!3!white,
-  colframe=blue!45!black,
+\newtcolorbox{whybox}[1]{
+  colback=MnWarnBg,
+  colframe=MnWarnBorder!80,
+  coltitle=black,
   fonttitle=\bfseries\sffamily\small,
-  title=#1,
-  arc=3pt,
-  boxrule=0.6pt,
-  left=8pt,right=8pt,top=6pt,bottom=6pt,
+  title={#1},
+  boxrule=0.7pt,
+  arc=2pt,
+  breakable,
   before upper=\raggedright,
+  left=8pt,right=8pt,top=5pt,bottom=5pt
 }
 
-% ==================== 语义数学宏 ====================
-\newcommand{\sem}[1]{[\![ #1 ]\!]}
-\newcommand{\join}{\sqcup}
-\newcommand{\bigjoin}{\bigsqcup}
-\newcommand{\kw}[1]{\texttt{\textbf{#1}}}
-\newcommand{\code}[1]{\texttt{#1}}
-\newcommand{\dom}[1]{\mathrm{#1}}
+\newtcolorbox{notebox}[1]{
+  colback=MnBlue!4,
+  colframe=MnBlue!75,
+  fonttitle=\bfseries\sffamily\small,
+  title={#1},
+  boxrule=0.7pt,
+  arc=2pt,
+  breakable,
+  before upper=\raggedright,
+  left=8pt,right=8pt,top=5pt,bottom=5pt
+}
 
+% ============================================================================
 \begin{document}
 
-% ==================== 封面页 ====================
+% ---------- 封面页 ----------
 \begin{titlepage}
-  \thispagestyle{empty}
-  \vspace*{3.8cm}
-  \begin{center}
-    {\Huge\bfseries\sffamily Mnemo 语言参考手册\par}
-    \vspace{1.0cm}
-    {\Large\sffamily 以记忆为核心的多智能体基座语言规范与运行时参考\par}
-    \vspace{0.5cm}
-    {\normalsize\color{mnComment} A Memory-First, AI-Native Multi-Agent Programming Language Specification\par}
-    \vspace{2.6cm}
-    \begin{tabular}{rl}
-      \toprule
-      \textbf{语言版本} & Mnemo v1.1（源文件扩展名 \code{.mn}） \\
-      \textbf{实现约束} & Python 3.10+ 纯标准库核心（零第三方运行时依赖） \\
-      \textbf{核心范式} & 认识论记忆图 · 非放大安全格 · 仿射/借用预算 · 版本见证 · 可挂起代数效应 \\
-      \textbf{文档性质} & 形式化语言规范与工程实战参考手册 \\
-      \bottomrule
-    \end{tabular}
-    \vfill
-    {\small\color{mnComment} 语法、词法、EBNF 与实测实录均与仓库核心实现同步校验\par}
-    \vspace{0.4cm}
-    {\small 2026 年 12 月\par}
-  \end{center}
+  \centering
+  \vspace*{2.2cm}
+  {\Huge\bfseries\sffamily\color{MnBlue} Mnemo 多智能体编程语言}\\[0.5cm]
+  {\Large\sffamily 以记忆为核心的原生多智能体语言设计与实现报告}\\[0.35cm]
+  {\normalsize\color{MnGray} Mnemo: A Memory-First Programming Language Specification \& Runtime Implementation}
+
+  \vspace{1.6cm}
+  \begin{tabular}{rl}
+    \toprule
+    \textbf{语言版本} & Mnemo v1.1（源文件扩展名 \code{.mn}） \\
+    \textbf{实现约束} & Python 3.10+ 纯标准库编译器与虚拟机（零第三方运行时依赖） \\
+    \textbf{核心范式} & 认识论记忆图 $\cdot$ 非放大血缘格 $\cdot$ 仿射/借用预算 $\cdot$ 版本见证 $\cdot$ 可挂起效应 \\
+    \textbf{报告范围} & 语言设计背景、词法/语法/指称语义、编译器与运行时实现、运行实例与源码附录 \\
+    \bottomrule
+  \end{tabular}
+
+  \vfill
+  {\small\color{MnGray} 词法表、EBNF 文法、编译器核心代码及全部运行实例输出均经仓库实测验证}\\
+  \vspace{0.3cm}
+  {\small\color{MnGray} 2026 年 12 月}
 \end{titlepage}
 
-% ==================== 目录页 ====================
+% ---------- 目录 ----------
 \pagenumbering{roman}
 \tableofcontents
 \clearpage
 \pagenumbering{arabic}
-\setcounter{page}{1}
 
-% ====================================================================
-% 第 1 章 总体设计
-% ====================================================================
-\section{总体设计}
+% ============================================================================
+% 1 语言设计背景
+% ============================================================================
+\section{语言设计背景}
 
-\subsection{语言设计背景}
+\subsection{背景与设计驱动}
 
-在编程语言的发展史中，每一代新语言的诞生都源于底层计算范式的跃迁：从面向过程与结构化编程的 C，到面向对象与托管运行时的 Java，再到面向高并发云原生服务的 Go 与面向内存安全的 Rust。随着大语言模型（LLM）与自主多智能体系统（Multi-Agent Systems, MAS）逐步承担科研分析、代码工程、金融审计与复杂流程编排任务，软件工程正在进入以\textbf{“模型推理 + 工具沙箱 + 长期记忆演化 + 人机协同”}为核心的新阶段。
+随着大语言模型（LLM）与自主多智能体系统（Multi-Agent Systems, MAS）逐步进入软件工程、科研文献分析、运维应急与企业合规审批等长周期任务，程序的基本计算单元已经从传统的“CPU 确定性指令流”演进为“\textbf{模型推理 + 工具沙箱 + 长期记忆演化 + 人工审批协同}”。
 
-然而，当前主流多智能体开发几乎完全停留在通用脚本语言（尤其是 Python）的胶水框架层（如 LangGraph、AutoGen、CrewAI）以及外挂式记忆中间件（如 Mem0、Letta）之上。在这种“自由文本 Prompt 拼接 + 散落状态字典 + 非受控向量库”的工程模式下，系统在复杂长周期任务中反复暴露出五类根本性缺陷：
+然而，当前工业界与学术界开发多智能体应用几乎全部停留在通用脚本语言（尤其是 Python）之上的第三方编排框架或记忆中间件层，例如开源工作流图框架 \textbf{LangGraph}~\cite{langgraph}、多角色对话框架 \textbf{AutoGen}~\cite{autogen} 与 \textbf{CrewAI}~\cite{crewai}，开源记忆中间件 \textbf{Mem0}~\cite{mem0} 与 \textbf{Letta (MemGPT)}~\cite{memgpt}，以及面向提示词编程与推理加速的 \textbf{DSPy}~\cite{dspy} 与 \textbf{SGLang}~\cite{sglang}。这些开源生态极大降低了搭建智能体原型的门槛，但因为宿主语言（Python）缺乏针对“记忆信任度、并发隐私隔离、资源预算守恒与断点续跑”的一等类型系统与编译器约束，实际生产系统反复暴露出五类难以靠框架层补丁根治的工程痛点：
 
 \begin{enumerate}[leftmargin=2em]
-  \item \textbf{规则遗忘与上下文挤压}：长任务在上下文窗口逼近上限时依赖摘要压缩（Compaction），自由文本摘要极易在不知不觉中丢弃安全铁律、合规红线或架构不变量。
-  \item \textbf{血缘洗白（Provenance Laundering）}：来自外部网页、未验证工具或低可信渠道的 \code{@Untrusted} 信息，经过一次模型摘要或转述后丢失来源标记，被系统误当成高可信事实写入长期知识库，诱发间接提示注入持久化。
-  \item \textbf{“诈尸写回”（Zombie Memory Write-back）}：人类审查员或系统规则显式遗忘、撤回的错误事实，在回合末经验蒸馏（Distillation）或批量同步时被历史情景轨迹重新写回记忆库。
-  \item \textbf{多分支隐私串话与资源泄漏}：并行探索的多个智能体共享可变状态字典或工作目录，极易发生分支间信息串话与偏见污染；当某一分支中途异常中止时，往往遗留未清理沙箱并造成 Token/调用预算的双花或泄漏。
-  \item \textbf{审批挂起重复计费与旧见证误合}：人机协同工作流在人工审批节点暂停并跨进程恢复后，缺乏确定性效应重放机制会导致挂起前的昂贵模型调用被重复执行；同时，若候选补丁在盲审后再次被修改，旧的审校结论可能被误用于合并新版本状态。
+  \item \textbf{摘要压缩导致规则遗忘与“谣言洗白”}：长对话超过上下文窗口时必须调用模型做摘要（Compaction）。在通用语言中，摘要结果只是普通 \code{str}：一方面安全红线很容易在截断或改写中被丢弃；另一方面，来自外部网页或恶意用户的不可信文本（\code{@Untrusted}）只要经过一次模型转述，其来源标记便彻底消失，极易被误当成高可信知识写入长期记忆库，诱发间接提示注入持久化。
+  \item \textbf{知识更新混乱与“废止规定诈尸复活”}：基于向量检索的记忆中间件擅长模糊召回，但缺乏带逻辑主键与墓碑（Tombstone）的版本图代数。当一条过时或违法的旧规则被人工删掉后，历史聊天轨迹在夜间总结（Distillation）时仍可能把旧说法重新提取写回知识库。
+  \item \textbf{多租户与多分支并行串话}：多个智能体共享同一个 Python 状态字典或工作目录时，极易发生并行探索分支互相读取私有草稿，或在多租户场景下因为漏写一行权限判断就把客户 A 的合同条款拼进客户 B 或未登录访客的提示词中。
+  \item \textbf{沙箱泄漏、预算双花与“带病合并”}：当并行修复代码的某个智能体中途失败崩溃时，常遗留未销毁的临时目录或未退回的 Token 额度；更隐蔽的是，若候选补丁在通过审查后又被意外改写，普通脚本无法在编译期阻止程序拿着旧审查结论合并新代码。
+  \item \textbf{人工审批挂起导致重复扣费}：遇到高风险决策暂停等待人类审批时，普通脚本无法跨进程序列化续延；即便借助外部状态机框架，一旦节点内部包含多次大模型调用，进程重启恢复时极易重复触发挂起前的昂贵推理调用。
 \end{enumerate}
 
-针对上述系统性痛点，我们设计并实现了面向\textbf{AI 编写与执行（AI-Native）}的原生多智能体基座语言——\textbf{Mnemo}（源文件扩展名 \code{.mn}）。Mnemo 的第一性准则为：\textbf{记忆（Memory）是核心受管理资产，而非散落的文本文件；静态编译器是 AI 编写可靠多智能体工作流的确定性护栏。}语言将认识论记忆层级、区域隔离、非放大血缘格、作用域沙箱、仿射/借用预算、单层版本多态见证与可序列化代数效应提升为一等语法与类型原语，在零 Token 成本的编译期即拦截全部高危逻辑缺陷。
+借鉴编程语言理论中已得到广泛验证的机制——\textbf{Jif / JFlow}~\cite{jif} 的安全格信息流控制、\textbf{Rust}~\cite{rust} 的仿射所有权与词法作用域资源管理，以及 \textbf{Koka}~\cite{koka} 的代数效应类型系统——我们设计并实现了一门面向多智能体与 AI 原生开发的底层语言 \textbf{Mnemo}（源文件扩展名 \code{.mn}）。Mnemo 的核心设计哲学非常直接：\textbf{记忆（Memory）是一等受管理资产，而不是散落的字符串；静态编译器是防止多智能体犯低级高危错误的零 Token 成本护栏}。
 
-\subsection{核心语言特性}
+表~\ref{tab:comparison} 从六个工程维度将 Mnemo 与主流开源多智能体编排框架、开源记忆中间件及开源 LLM 编程框架进行横向对比。
 
-Mnemo 的核心语言特性归纳如下：
+\begin{table}[htbp]
+  \centering
+  \caption{Mnemo 与主流开源多智能体及记忆框架的设计对比}
+  \label{tab:comparison}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\textwidth}{>{\bfseries\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
+    \toprule
+    \textbf{工程维度} & \textbf{LangGraph / AutoGen / CrewAI} & \textbf{Mem0 / Letta (MemGPT)} & \textbf{DSPy / SGLang} & \textbf{Mnemo (v1.1)} \\
+    \midrule
+    记忆抽象与更新 & Python 状态字典与手工 Prompt 拼接 & 向量检索 / 分页上下文块 & 提示词签名与模板参数 & 四层认识论记忆图 + 强类型 Schema + 逻辑主键 \code{key} \\
+    防谣言洗白 & 无内建信息流追踪 & 无编译期来源校验 & 无血缘安全格 & 安全格 + \code{compact} 非放大静态拦截 + 纯 \code{declassify} \\
+    遗忘防“诈尸” & 应用层手写删除逻辑 & 向量删除，难防轨迹重写 & 无长期记忆生命周期 & \code{supersede}/\code{retract} 墓碑表 + \code{distill} 自动跳过 \\
+    多租户与盲审 & 手写字段过滤与鉴权判断 & 运行时元数据过滤 & 手工构造模板 & 声明式 \code{view} 静态校验 \code{strip} + 未认证空视图降级 \\
+    并发隔离与预算 & 共享状态，靠限流兜底 & 无预算所有权类型 & 运行时并发调度 & \code{parallel} 区域隔离 + RAII 沙箱 + 仿射/借用预算守恒 \\
+    审批挂起与见证 & 外部图节点 Checkpointer & 依赖外部持久服务 & 同步流式调用为主 & 代数效应 \code{perform AskHuman} 零重复重放 + \code{Witness<v,r>} \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
-\begin{enumerate}[label=（\arabic*）,leftmargin=2.4em]
-  \item \textbf{四层结构化认识论记忆与逻辑主键}：语言内建 \code{rule}（默认 \code{pinned} 铁律层）、\code{fact}（带强类型字段、逻辑主键 \code{key(...)} 与准入守卫 \code{on\_write} 的事实层）、\code{lesson}（带半衰期 \code{half\_life} 衰减的经验层）和 \code{episode}（情景工作层）四类一等记忆资产，并通过 \code{assert}、\code{supersede}、\code{retract}、\code{distill} 与 \code{decay} 构成闭环记忆变更代数，确定性支持同键冲突建边与墓碑防“诈尸写回”。
-  \item \textbf{带外血缘与声明式视图投影（\code{view}）}：记录元数据（血缘标签、版本号、作者、来源引用等）保存在记忆图带外字段中，语言策略可通过 \code{item.@provenance} 与 \code{item.@version} 审计；但通过声明式 \code{view \{ must, recall, facts, tenant, strip, budget \}} 渲染给模型时，元数据永不污染上下文窗口，被 \code{strip} 指定的偏见字段在编译期校验存在性并在运行期剥离，且每条记录分配会话短句柄（如 \code{[\#F1]}、\code{[\#L1]}）。
-  \item \textbf{记忆区域隔离与主体权限控制}：支持 \code{global}、\code{shared}、\code{tenant(principal)}（未认证调用者自动降级为空视图）与 \code{private} 四档区域；\code{agent} 必须显式声明 \code{reads [...]}、\code{writes [...]} 与 \code{effects [...]}；\code{parallel} 分支间跨分支读取 \code{private} 绑定或非法修改共享外层变量均在编译期抛出 \code{RegionIsolationError}。
-  \item \textbf{实用型非放大血缘格与保真压缩（Practical Anti-Laundering IFC）}：内建安全格代数（DAG 环路检测、唯一底元、任意对唯一最小上界 $\join$，默认 \code{Trusted < Verified < Empirical < Untrusted}，支持自定义 \code{lattice}）。采用面向 AI 友好的实用型信息流策略：通过显式数据流传播合并血缘上确界，并在 \code{compact}、\code{declassify} 与受保护记忆写入边界强制校验——\code{compact(ep) preserving [...]} 遗漏作用域内 \code{pinned} 规则或试图将低信任摘要洗白为高信任标签均在编译期抛出 \code{CompactionSafetyError}；信任提升必须经由纯确定性 \code{declassify} 守卫（静态禁止调用 Agent 或执行效应，违背报 \code{PurityError}）。
-  \item \textbf{作用域 CoW 沙箱、能力降级与仿射/借用预算守恒}：\code{using sb = sandbox(caps = [...], budget = b)} 将沙箱句柄严格限定在词法作用域内（逃逸报 \code{ResourceEscapeError}），静态核验工具能力子集（\code{fs.ro} 沙箱调用 \code{fs.rw} 工具报 \code{CapabilityError}），并在正常退出、提前 \code{return}、分支 \code{abort} 或挂起时确定性回收（活跃沙箱数必归零）。\code{Budget} 为仿射资源：\code{split} 消耗原绑定防止双花（重复使用报 \code{AffineResourceError}）；\code{using sub = carve(b, tokens=..., calls=...)} 在块内冻结父预算并在退出时自动退回全部未消耗余额，维持严格守恒。
-  \item \textbf{单层版本多态与双校验见证（\code{Witness<v, r>}）}：\code{fork}、\code{commit} 与 \code{pin} 为快照与规则绑定新鲜不可变版本符号（如 \code{v1, r0}），函数支持单层版本参数 \code{func blind\_review<v, r>(...)} 实现审校逻辑复用。\code{merge} 与 \code{promote} 在编译期核对版本符号精确一致（过时报 \code{VersionMismatchError}），并在运行期复核 SHA-256 内容哈希。
-  \item \textbf{代数效应与词法路径 Durable Effect Replay}：函数与 \code{workflow} 显式声明 \code{effects [...]}，未声明即执行 \code{perform} 报 \code{UnhandledEffectError}。遇到 \code{perform AskHuman(payload)} 时，VM 按词法结构路径键记录已完成外部调用至 \code{ExecutionJournal}，关闭所有沙箱并持久化 \code{checkpoint.json}，以退出码 \code{3} 暂停；跨进程 \code{resume} 注入人类裁决后确定性重放，挂起前已完成的智能体调用直接命中日志，实现零重复调用。
-  \item \textbf{AI-Native 结构化诊断与零第三方依赖}：核心编译器、记忆图存储、CoW 沙箱、VM 运行时及 OpenAI 兼容协议适配层严格仅使用 Python 3.10+ 标准库；所有 CLI 命令原生提供 \code{--json} 结构化输出，诊断包含机器可读的 \code{code}、\code{span}、\code{expected}、\code{actual} 与 \code{fix\_hint}，便于 AI 通过“编译--反馈--自修”闭环生成高可靠多智能体程序。
-\end{enumerate}
-
-\subsection{三层系统架构与工程约束}
-
-Mnemo 采用“核心语言与静态验证前端（Layer 1）+ 记忆图与可挂起运行时微内核（Layer 2）+ 可插拔存储与模型驱动插件（Layer 3）”的三层合成架构，如图~\ref{fig:arch} 所示。
+在工程实现上，Mnemo 采用“核心语言与静态验证前端（Layer 1）+ 记忆图与可挂起虚拟机微内核（Layer 2）+ 可插拔存储与模型驱动（Layer 3）”的三层架构（图~\ref{fig:arch}）。整个编译器与运行时核心（\code{mnemo.py} 与 \code{core/}）严格仅使用 Python 3.10+ 标准库，零第三方运行时依赖，默认提供离线确定性模拟后端用于稳定测试，同时内建零依赖的 OpenAI 兼容协议驱动以直接接入真实大模型。
 
 \begin{figure}[htbp]
   \centering
   \begin{tikzpicture}[
+    node distance=0.45cm,
     layer/.style={
-      rectangle, rounded corners=4pt, draw=blue!50!black, fill=blue!4,
-      text width=13.4cm, align=left, inner sep=8pt, font=\small
-    }
+      rectangle, rounded corners=3pt, draw=#1!75, fill=#1!6,
+      line width=0.8pt, text width=13.2cm, align=left, inner sep=7pt, font=\footnotesize
+    },
+    arr/.style={-{Stealth[length=2.2mm]}, thick, color=MnGray}
   ]
-    \node[layer, fill=teal!6, draw=teal!55!black] (l3) {
-      {\bfseries\sffamily\small Layer 3：应用挂载与可插拔驱动层（Pluggable Drivers \& App Bindings）}\\[2pt]
-      \code{MemoryBackend}（InMemory / SQLite / MarkdownVault）\quad$|$\quad
-      \code{SandboxDriver}（CoW VirtualFS / TempDir）\\
-      \code{ModelProvider}（DeterministicOffline / OpenAI 兼容协议）\quad$|$\quad
-      \code{EffectHandler}（CLI / JSON / Checkpoint-Resume）
+    \node[layer=MnTeal] (L3) {
+      {\bfseries\sffamily\small Layer 3：可插拔驱动与应用适配层（Pluggable Drivers）}\\[2pt]
+      \code{MemoryBackend}（InMemory / SQLite / MarkdownVault）\quad$|$\quad \code{SandboxDriver}（CoW VirtualFS / TempDir）\\
+      \code{ModelProvider}（DeterministicOffline / OpenAI 兼容协议）\quad$|$\quad \code{EffectHandler}（CLI / JSON / Checkpoint-Resume）
     };
-    \node[layer, below=0.35cm of l3, fill=blue!5, draw=blue!55!black] (l2) {
-      {\bfseries\sffamily\small Layer 2：版本化记忆图与可挂起运行时微内核（Mnemo VM / Runtime）}\\[2pt]
+    \node[layer=MnBlue, below=of L3] (L2) {
+      {\bfseries\sffamily\small Layer 2：版本化记忆图与可挂起虚拟机微内核（Mnemo VM）}\\[2pt]
       内容寻址版本图（\code{memgraph.py}）\quad$|$\quad 带外血缘与短句柄投影（\code{view}）\quad$|$\quad RAII 沙箱与预算守恒\\
-      保真压缩器（\code{compact}）\quad$|$\quad 词法路径重放日志（\code{effects.py}）\quad$|$\quad 语义垃圾回收（\code{gc.py}）
+      保真压缩器（\code{compact}）\quad$|$\quad 词法路径效应重放日志（\code{effects.py}）\quad$|$\quad 语义垃圾回收（\code{gc.py}）
     };
-    \node[layer, below=0.35cm of l2, fill=violet!5, draw=violet!55!black] (l1) {
-      {\bfseries\sffamily\small Layer 1：核心语言与静态验证前端（Core PL Frontend \& Static Analyzer）}\\[2pt]
-      词法器与单源 EBNF 递归下降解析器（\code{tokens.py} / \code{lexer.py} / \code{parser.py}）\\
-      结构化记忆 Schema 与 \code{key} 检查 · 区域隔离 · 实用型非放大格 · 仿射/借用预算 · 版本见证 \code{Witness<v,r>} · 效应检查
+    \node[layer=MnPurple, below=of L2] (L1) {
+      {\bfseries\sffamily\small Layer 1：核心语言前端与静态安全检查器（Core PL Frontend）}\\[2pt]
+      统一正则词法器与 LL(1) 递归下降解析器（\code{tokens.py} / \code{lexer.py} / \code{parser.py}）\\
+      记忆 Schema 校验 $\cdot$ 区域隔离 $\cdot$ 非放大血缘格 $\cdot$ 仿射/借用预算 $\cdot$ 版本见证 \code{Witness<v,r>} $\cdot$ 代数效应检查
     };
-    \draw[-{Stealth}, thick, blue!50!black] (l1.north) -- (l2.south);
-    \draw[-{Stealth}, thick, teal!55!black] (l2.north) -- (l3.south);
+    \draw[arr] (L1.north) -- (L2.south);
+    \draw[arr] (L2.north) -- (L3.south);
   \end{tikzpicture}
   \caption{Mnemo 三层合成系统架构}
   \label{fig:arch}
 \end{figure}
 
-表~\ref{tab:constraints} 汇总了 Mnemo 的硬性工程约束与自动化校验机制。
+\subsection{语言特性}
+
+\paragraph{四层结构化认识论记忆与变更代数}
+Mnemo 将记忆按认识论职责内建为四个一等层级：\code{rule}（默认 \code{pinned} 的强制安全红线，压缩与截断时永不丢弃）、\code{fact}（带强类型字段、逻辑主键 \code{key(...)} 与准入守卫 \code{on\_write} 的结构化事实）、\code{lesson}（带衰减半衰期 \code{half\_life} 的沉淀经验）与 \code{episode}（短期工作轨迹）。配合 \code{assert}（写入并自动建立同键冲突边）、\code{supersede}（版本替代）、\code{retract}（墓碑化遗忘）、\code{distill}（跳过墓碑键的经验蒸馏）与 \code{decay}（指数衰减归档），把原本散落在应用层的复杂知识治理逻辑收束为确定性的语言原语。
+
+\paragraph{带外血缘安全格与防洗白压缩}
+每条记忆与每个运行期值都在带外字段中隐式携带信任血缘标签（默认格 \code{Trusted < Verified < Empirical < Untrusted}，支持 \code{lattice} 自定义）。程序可在控制流与守卫中通过 \code{item.@provenance} 审计来源，但通过 \code{view} 渲染给模型时元数据绝不污染上下文。执行 \code{compact(ep) preserving [R]} 时，编译器静态强制两项约束：（1）必须保留作用域内全部 \code{pinned} 规则；（2）压缩输出血缘为全部输入血缘的最小上界（上确界），严禁将 \code{@Untrusted} 摘要洗白为 \code{@Verified}；信任提升必须经由禁止调用任何智能体或副作用的纯确定性 \code{declassify} 守卫。
+
+\paragraph{声明式受控上下文视图与多租户盲审}
+开发者无需手写脆弱的 Prompt 字符串拼接，而是通过 \code{view \{ must, facts, recall, tenant, strip, budget \}} 声明上下文结构：必选铁律不受 Token 预算截断；\code{strip} 列表在编译期校验字段存在性并在运行期剥离作者等偏见字段实现盲审；\code{tenant(caller)} 对未认证访客自动降级为空视图（Fail-Closed），从语法层杜绝跨租户信息泄露。
+
+\paragraph{作用域写时复制沙箱与仿射/借用预算守恒}
+\code{using sb = sandbox(caps = [...], budget = b) \{ ... \}} 将沙箱句柄严格绑定在词法作用域内（逃逸报编译错误），静态核验工具调用是否超出能力子集（如 \code{fs.ro} 沙箱禁止调用 \code{fs.rw} 工具），并在正常结束、分支 \code{abort} 或审批挂起时自动回收（活跃沙箱数归零）。\code{Budget} 为仿射资源：\code{split} 消耗原绑定防止预算双花；\code{using sub = carve(b, tokens=..., calls=...)} 在块内冻结父预算，退出时自动退回未消耗余额。
+
+\paragraph{单层版本多态与双校验见证}
+\code{fork}、\code{commit} 与 \code{pin} 为代码/记忆快照和规则集分配新鲜不可变版本符号（如 \code{v1, r0}），支持单层版本参数函数 \code{func blind\_audit<v, r>(...)} 复用审校流程。合入原语 \code{merge(base, cand, proof)} 在编译期核验快照版本与见证 \code{Witness<v, r>} 完全一致（防审后偷改代码），并在运行期复核 SHA-256 内容哈希。
+
+\paragraph{代数效应与词法路径零重复重放}
+函数与工作流须显式声明 \code{effects [InvokeModel, AskHuman]}。遇到 \code{perform AskHuman(diff)} 时，VM 关闭沙箱、将词法路径键索引的外部调用日志持久化至 \code{checkpoint.json} 并以退出码 \code{3} 退出；跨进程 \code{resume} 注入人类决策后确定性重放，挂起前已完成的智能体调用 100\% 命中缓存，实现零重复计费与结果零漂移。
+
+% ============================================================================
+% 2 语言的词法、语法、语义规格说明
+% ============================================================================
+\section{语言的词法、语法、语义规格说明}
+
+\subsection{语言的词法和语法}
+
+\subsubsection{示例}
+
+下面是一段 30 余行即可读懂的 Mnemo 入门程序：定义智能客服记忆空间 \code{SupportMem}（含两条不可丢失的安全红线、一条带准入校验的 FAQ 事实表与短期对话轨迹），在向客服模型构造上下文视图时自动剥离编辑者字段，并在压缩对话日志时强制保留公司红线。
+
+\begin{lstlisting}[style=mnemoStyle,caption={入门示例：带安全红线保护与盲审视图的智能客服工作流}]
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory SupportMem {
+    rule policy pinned = [
+        "Never leak internal pricing formulas to customers",
+        "Refunds above 500 RMB require human approval"
+    ];
+    fact faq: PolicyItem key(topic) {
+        topic: string,
+        answer: string,
+        editor: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    episode chat_log;
+}
+
+agent SupportBot reads [SupportMem.policy, SupportMem.faq]
+                 writes [SupportMem.chat_log]
+                 effects [InvokeModel];
+
+workflow main() -> string effects [InvokeModel] {
+    assert(
+        SupportMem.faq,
+        PolicyItem { topic: "refund", answer: "7-day no-questions refund",
+                     editor: "ops_alice" } @ Verified
+    );
+    SupportMem.chat_log.append("Customer asked about refund deadline" @ Empirical);
+
+    let ctx = view {
+        must:   SupportMem.policy,
+        facts:  SupportMem.faq.active(topic == "refund"),
+        strip:  ["editor"],
+        budget: 1024
+    };
+    let digest = compact(SupportMem.chat_log) preserving [SupportMem.policy];
+    print("DIGEST_KEEPS_POLICY:", contains(digest, "Refunds above 500 RMB"));
+    let reply = SupportBot.reply(ctx);
+    print("BOT_REPLY:", reply);
+    return reply;
+}
+\end{lstlisting}
+
+实际运行该程序输出：\code{DIGEST\_KEEPS\_POLICY: True} 与 \code{BOT\_REPLY: SupportBot.reply:ok[[MUST RULES]]}。若开发者在 \code{compact(...)} 中遗漏 \code{SupportMem.policy}，或尝试把 \code{@Untrusted} 记录直接写入 \code{SupportMem.faq}，编译器在运行前即会报错拦截。
+
+\subsubsection{关键字和运算符}
+
+Mnemo 严格控制保留字规模，共设置 \textbf{36 个固定保留字}，另设 \textbf{11 个上下文关键词}（\code{rule}、\code{fact}、\code{lesson}、\code{episode}、\code{pinned}、\code{key}、\code{on\_write}、\code{half\_life}、\code{reads}、\code{writes}、\code{caps}），仅在对应声明头中识别，不占用普通变量命名空间。关键字与运算符按语义分组如下：
+
+\begin{lstlisting}[style=ebnfStyle]
+int, float, bool, string, true, false                  # 基础类型与布尔字面量 (6)
+let, const, struct, func, if, else, for, in,
+return, print                                          # 结构与控制流关键字 (10)
+memory, private, tenant                                # 记忆空间与区域修饰符 (3)
+view, compact, preserving, assert, supersede, retract  # 记忆视图与变更代数 (6)
+lattice, agent, tool, workflow, using, sandbox,
+parallel, effects, perform, declassify, requires       # 多智能体、沙箱、守卫与效应 (11)
+
++  -  *  /                                             # 算术运算符 (+ 兼字符串拼接)
+<  <=  >  >=  ==  !=                                   # 比较与血缘格偏序运算符
+&&  ||  !                                              # 短路逻辑运算符
+@  .@  ->  =                                           # 血缘标注、带外属性、返回箭头、赋值
+\end{lstlisting}
+
+\subsubsection{标识符和字面量}
+
+\begin{itemize}[leftmargin=2em]
+  \item \textbf{标识符（\code{IDENT}）}：以 ASCII 字母（\code{A-Z}、\code{a-z}）或下划线 \code{\_} 开头，后接任意数量字母、数字或下划线；区分大小写，且不得与上述 36 个固定保留字重名。
+  \item \textbf{整型字面量（\code{INT}）}：由一位或多位十进制数字构成的数字串（\verb|\d+|）。
+  \item \textbf{浮点型字面量（\code{FLOAT}）}：由小数点 \code{.} 分隔整数与小数部分的十进制数字串（\verb|\d+\.\d+|）。
+  \item \textbf{字符串字面量（\code{STRING}）}：由双引号 \code{"..."} 包裹的 UTF-8 字符序列，支持 \verb|\n|、\verb|\r|、\verb|\t|、\verb|\"| 与 \verb|\\| 转义序列；非法转义或未闭合引号在词法阶段抛出 \code{LexError[E1001]}。
+  \item \textbf{布尔字面量}：\code{true} 与 \code{false}。
+  \item \textbf{注释}：支持单行注释 \code{//...} 与跨行块注释 \code{/*...*/}，跳过时精确维护 1-based 行列位置（\code{Span}）。
+\end{itemize}
+
+\subsubsection{词法设计}
+
+词法分析器将全部 34 条正则表达式规则按确定优先级编译为统一正则引擎，自上而下进行最长前缀匹配。特别地，带外元属性访问符 \code{DOT\_AT}（\code{.@}）排在 \code{DOT}（\code{.}）与 \code{AT}（\code{@}）之前，确保 \code{item.@provenance} 与血缘标注 \code{expr @ Verified} 绝无歧义；\code{FLOAT} 排在 \code{INT} 之前。完整词法规则如表~\ref{tab:lex-rules} 所示。
 
 \begin{table}[htbp]
   \centering
-  \caption{Mnemo 核心工程约束与验证保障}
-  \label{tab:constraints}
-  \begin{tabularx}{\textwidth}{>{\bfseries}l >{\raggedright\arraybackslash}X}
+  \caption{Mnemo 词法规则优先级表（共 34 条，与 \code{core/lexer.py} 同步）}
+  \label{tab:lex-rules}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.12}
+  \begin{tabular}{rllp{5.5cm}}
     \toprule
-    约束维度 & 工程规范与自动化校验方式 \\
+    \textbf{序号} & \textbf{Token 名} & \textbf{正则表达式} & \textbf{词法含义} \\
     \midrule
-    零第三方运行时依赖 & \code{mnemo.py} 与 \code{core/} 下所有模块仅允许导入 Python 3.10+ 标准库（\code{sqlite3}、\code{hashlib}、\code{json}、\code{urllib.request} 等），由 \code{tests/test\_consistency.py} 执行 AST 静态导入审计。 \\
-    离线确定性 & 默认使用 \code{DeterministicOfflineProvider}，无需网络或 API Key 即可稳定复现全部单测与示例；通过 \code{--provider openai} 无缝切换至 \code{INTERN\_BASE\_URL}/\code{INTERN\_API\_KEY} 真实大模型。 \\
-    单一真源防漂移 & 关键词表、词法正则规则表与完整 EBNF 直接从代码导出，经 \code{scripts/audit.py} 与独立差分测试确保规范与实现 0 漂移。 \\
+    1 & \code{WHITESPACE} & \verb|[ \t\r\n]+| & 跳过空白并更新行列 Span \\
+    2 & \code{LINE\_COMMENT} & \verb|//[^\n]*| & 跳过单行注释 \\
+    3 & \code{BLOCK\_COMMENT} & \verb|/\*[\s\S]*?\*/| & 跳过块注释 \\
+    4 & \code{FLOAT} & \verb|\d+\.\d+| & 浮点数字面量 \\
+    5 & \code{INT} & \verb|\d+| & 整数字面量 \\
+    6 & \code{STRING} & \verb!"(?:\\.|[^"\\])*"! & 字符串字面量（支持反转义） \\
+    7 & \code{DOT\_AT} & \verb|\.@| & 带外元属性访问符（\code{.@}） \\
+    8 & \code{ARROW} & \verb|->| & 返回类型箭头 \\
+    9--12 & \code{EQ / NEQ / LTE / GTE} & \verb|==|, \verb|!=|, \verb|<=|, \verb|>=| & 相等与偏序比较运算符 \\
+    13--14 & \code{AND / OR} & \verb|&&|, \verb+\|\|+ & 短路逻辑与 / 或 \\
+    15--20 & 括号类（6 条） & \verb|\( \) \{ \} \[ \]| & 圆括号、花括号、方括号 \\
+    21--25 & 分隔与访问（5 条） & \verb|,|, \verb|:|, \verb|;|, \verb|\.|, \verb|@| & 逗号、冒号、分号、点号、血缘标注符 \\
+    26--33 & 单字符运算符（8 条） & \verb|< > = ! + - * /| & 比较/版本尖括号、赋值、逻辑非、四则 \\
+    34 & \code{IDENT} & \verb|[A-Za-z_][A-Za-z0-9_]*| & 标识符（查 36 保留字表分流） \\
     \bottomrule
-  \end{tabularx}
+  \end{tabular}
 \end{table}
 
-% ====================================================================
-% 第 2 章 语法设计
-% ====================================================================
-\clearpage
-\section{语法设计}
+\subsubsection{EBNF 语法表示}
 
-本章严格依据 Mnemo 单一真源实现（\code{core/tokens.py}、\code{core/lexer.py}、\code{core/parser.py}）定义标识符、保留字表、词法规则与完整无歧义 EBNF 文法。
-
-\subsection{标识符与字面量}
-
-\paragraph{标识符规则} 在 Mnemo 中，标识符（\code{IDENT}）遵循如下规则：（1）首字符为 ASCII 字母（\code{A--Z}、\code{a--z}）或下划线 \code{\_}；（2）后续字符为字母、数字（\code{0--9}）或下划线；（3）长度不限，且区分大小写，不得与第~\ref{sec:keywords} 节定义的 36 个固定保留字同名。标识符正则表达式如下：
+Mnemo 采用严格 LL(1) 分层递归下降文法（共 55 条产生式，直接从 \code{core/parser.py} 文档字符串自动导出并经差分测试校验）。为消除两类经典歧义：（1）在 \code{if}、\code{for} 与 \code{using} 头表达式中临时禁止结构体字面量，避免 \code{if flag \{ ... \}} 与 \code{Item \{ ... \}} 冲突；（2）尖括号版本参数 \code{<v, r>} 仅出现在函数/工作流声明头及类型位置，表达式中的 \code{<} 恒为比较运算符。完整 EBNF 文法如下：
 
 \begin{lstlisting}[style=ebnfStyle]
-IDENT : [A-Za-z_][A-Za-z0-9_]* ;
-\end{lstlisting}
-
-\paragraph{字面量与注释规则} Mnemo 支持四类基础字面量：十进制整型 \code{INT}（\verb|\d+|）、十进制浮点型 \code{FLOAT}（\verb|\d+\.\d+|）、双引号字符串 \code{STRING}（支持 \verb|\n|、\verb|\r|、\verb|\t|、\verb|\"| 与 \verb|\\| 转义序列，非法转义或未闭合引号抛出 \code{LexError[E1001]}）以及布尔字面量 \code{true}/\code{false}。注释支持单行注释 \code{//...} 与跨行块注释 \code{/*...*/}，在词法阶段跳过但仍精确维护 1-based 行列 \code{Span}。
-
-\subsection{关键词和保留字}\label{sec:keywords}
-
-Mnemo 严格控制保留字规模，共设置 \textbf{36 个固定保留字}，按语义分为五类，如表~\ref{tab:keywords} 所示。另有 \textbf{11 个上下文关键词}（\code{rule}、\code{fact}、\code{lesson}、\code{episode}、\code{pinned}、\code{key}、\code{on\_write}、\code{half\_life}、\code{reads}、\code{writes}、\code{caps}），仅在对应声明头中识别，不占用全局标识符命名空间，避免与常见业务变量名冲突。
-
-\begin{longtable}{clll}
-  \caption{Mnemo 固定保留字与 TokenKind 映射表（共 36 个）}\label{tab:keywords}\\
-  \toprule
-  \textbf{序号} & \textbf{保留字} & \textbf{TokenKind} & \textbf{语义分类与作用} \\
-  \midrule
-  \endfirsthead
-  \toprule
-  \textbf{序号} & \textbf{保留字} & \textbf{TokenKind} & \textbf{语义分类与作用} \\
-  \midrule
-  \endhead
-  \bottomrule
-  \endfoot
-  1  & \code{int}        & \code{KW\_INT}        & 基础类型：有符号整型 \\
-  2  & \code{float}      & \code{KW\_FLOAT}      & 基础类型：双精度浮点型 \\
-  3  & \code{bool}       & \code{KW\_BOOL}       & 基础类型：布尔型 \\
-  4  & \code{string}     & \code{KW\_STRING}     & 基础类型：UTF-8 字符串型 \\
-  5  & \code{true}       & \code{KW\_TRUE}       & 布尔字面量真 \\
-  6  & \code{false}      & \code{KW\_FALSE}      & 布尔字面量假 \\
-  \midrule
-  7  & \code{let}        & \code{KW\_LET}        & 局部可变变量声明与元组解构 \\
-  8  & \code{const}      & \code{KW\_CONST}      & 不可变常量声明（顶层或块内） \\
-  9  & \code{struct}     & \code{KW\_STRUCT}     & 结构体记录类型声明 \\
-  10 & \code{func}       & \code{KW\_FUNC}       & 函数声明（支持单层版本参数 \code{<v, r>}） \\
-  11 & \code{if}         & \code{KW\_IF}         & 条件分支语句 \\
-  12 & \code{else}       & \code{KW\_ELSE}       & 条件分支否定子句 \\
-  13 & \code{for}        & \code{KW\_FOR}        & 集合迭代循环语句 \\
-  14 & \code{in}         & \code{KW\_IN}         & \code{for} 循环迭代器连接词 \\
-  15 & \code{return}     & \code{KW\_RETURN}     & 函数/工作流返回语句 \\
-  16 & \code{print}      & \code{KW\_PRINT}      & 标准输出与轨迹打印语句 \\
-  \midrule
-  17 & \code{memory}     & \code{KW\_MEMORY}     & 认识论记忆空间声明 \\
-  18 & \code{private}    & \code{KW\_PRIVATE}    & 私有区域或私有绑定修饰符 \\
-  19 & \code{tenant}     & \code{KW\_TENANT}     & 租户隔离区域修饰符与 \code{tenant(caller)} 表达式 \\
-  \midrule
-  20 & \code{view}       & \code{KW\_VIEW}       & 声明式受控上下文视图构造表达式 \\
-  21 & \code{compact}    & \code{KW\_COMPACT}    & 保真记忆压缩表达式 \\
-  22 & \code{preserving} & \code{KW\_PRESERVING} & \code{compact} 必保规则与挂起状态子句 \\
-  23 & \code{assert}     & \code{KW\_ASSERT}     & 记忆准入断言原语（含自动冲突检测） \\
-  24 & \code{supersede}  & \code{KW\_SUPERSEDE}  & 事实精确版本替代原语 \\
-  25 & \code{retract}    & \code{KW\_RETRACT}    & 墓碑化遗忘原语（防诈尸写回） \\
-  \midrule
-  26 & \code{lattice}    & \code{KW\_LATTICE}    & 自定义血缘安全格声明 \\
-  27 & \code{agent}      & \code{KW\_AGENT}      & 智能体主体及读写权限/效应声明 \\
-  28 & \code{tool}       & \code{KW\_TOOL}       & 外部工具及其所需能力子集声明 \\
-  29 & \code{workflow}   & \code{KW\_WORKFLOW}   & 顶层可编排工作流入口声明 \\
-  30 & \code{using}      & \code{KW\_USING}      & 词法作用域资源管理（沙箱与借用预算） \\
-  31 & \code{sandbox}    & \code{KW\_SANDBOX}    & 受控写时复制（CoW）沙箱构造表达式 \\
-  32 & \code{parallel}   & \code{KW\_PARALLEL}   & 区域隔离的多分支并行执行块 \\
-  33 & \code{effects}    & \code{KW\_EFFECTS}    & 函数/工作流/智能体代数效应签名子句 \\
-  34 & \code{perform}    & \code{KW\_PERFORM}    & 触发可挂起代数效应表达式 \\
-  35 & \code{declassify} & \code{KW\_DECLASSIFY} & 纯确定性血缘降级/提权守卫声明 \\
-  36 & \code{requires}   & \code{KW\_REQUIRES}   & 前置条件与 \code{on\_write} 准入断言语句 \\
-\end{longtable}
-
-\subsection{词法设计}
-
-Mnemo 词法器采用按序编译的统一正则表达式引擎，自上而下进行最长前缀匹配，以“\code{;}”标志普通语句结束。特别地，带外元属性访问符 \code{DOT\_AT}（\code{.@}）排在 \code{DOT}（\code{.}）与 \code{AT}（\code{@}）之前，确保 \code{item.@provenance} 与血缘标注 \code{expr @ Verified} 绝对无歧义；\code{FLOAT} 排在 \code{INT} 之前。完整 34 条词法规则如表~\ref{tab:lexer} 所示。
-
-\begin{longtable}{clll}
-  \caption{Mnemo 词法规则表（按优先级排序，共 34 条）}\label{tab:lexer}\\
-  \toprule
-  \textbf{顺序} & \textbf{词法规则名} & \textbf{正则表达式} & \textbf{动作 / 含义} \\
-  \midrule
-  \endfirsthead
-  \toprule
-  \textbf{顺序} & \textbf{词法规则名} & \textbf{正则表达式} & \textbf{动作 / 含义} \\
-  \midrule
-  \endhead
-  \bottomrule
-  \endfoot
-  1  & \code{WHITESPACE}     & \verb|[ \t\r\n]+|            & 跳过空白并更新行列 Span \\
-  2  & \code{LINE\_COMMENT}  & \verb|//[^\n]*|              & 跳过单行注释 \\
-  3  & \code{BLOCK\_COMMENT} & \verb|/\*[\s\S]*?\*/|        & 跳过块注释 \\
-  4  & \code{FLOAT}          & \verb|\d+\.\d+|              & 浮点数字面量 \\
-  5  & \code{INT}            & \verb|\d+|                   & 整数字面量 \\
-  6  & \code{STRING}         & \verb!"(?:\\.|[^"\\])*"!     & 字符串字面量（反转义处理） \\
-  7  & \code{DOT\_AT}        & \verb|\.@|                   & 带外元属性访问符（\code{.@}） \\
-  8  & \code{ARROW}          & \verb|->|                    & 返回类型箭头 \\
-  9  & \code{EQ}             & \verb|==|                    & 相等比较运算符 \\
-  10 & \code{NEQ}            & \verb|!=|                    & 不等比较运算符 \\
-  11 & \code{LTE}            & \verb|<=|                    & 小于等于 / 血缘格偏序 $\sqsubseteq$ \\
-  12 & \code{GTE}            & \verb|>=|                    & 大于等于 / 血缘格逆序 $\sqsupseteq$ \\
-  13 & \code{AND}            & \verb|&&|                    & 短路逻辑与 \\
-  14 & \code{OR}             & \verb+\|\|+                  & 短路逻辑或 \\
-  15 & \code{LPAREN}         & \verb|\(|                    & 左圆括号 \\
-  16 & \code{RPAREN}         & \verb|\)|                    & 右圆括号 \\
-  17 & \code{LBRACE}         & \verb|\{|                    & 左花括号 \\
-  18 & \code{RBRACE}         & \verb|\}|                    & 右花括号 \\
-  19 & \code{LBRACKET}       & \verb|\[|                    & 左方括号 \\
-  20 & \code{RBRACKET}       & \verb|\]|                    & 右方括号 \\
-  21 & \code{COMMA}          & \verb|,|                     & 分隔逗号 \\
-  22 & \code{COLON}          & \verb|:|                     & 类型/字段/分支冒号 \\
-  23 & \code{SEMI}           & \verb|;|                     & 语句结束分号 \\
-  24 & \code{DOT}            & \verb|\.|                    & 成员/层/方法访问符 \\
-  25 & \code{AT}             & \verb|@|                     & 血缘标签标注符 \\
-  26 & \code{LT}             & \verb|<|                     & 小于 / 格严格序 / 版本参数起始 \\
-  27 & \code{GT}             & \verb|>|                     & 大于 / 版本参数结束 \\
-  28 & \code{ASSIGN}         & \verb|=|                     & 赋值与命名参数绑定 \\
-  29 & \code{BANG}           & \verb|!|                     & 逻辑非 \\
-  30 & \code{PLUS}           & \verb|\+|                    & 加法 / 字符串拼接 \\
-  31 & \code{MINUS}          & \verb|-|                     & 减法 / 算术取负 \\
-  32 & \code{STAR}           & \verb|\*|                    & 乘法 \\
-  33 & \code{SLASH}          & \verb|/|                     & 除法 \\
-  34 & \code{IDENT}          & \verb|[A-Za-z_][A-Za-z0-9_]*| & 标识符（查保留字表分流） \\
-\end{longtable}
-
-\subsection{文法设计}
-
-Mnemo 采用严格 LL(1) 分层递归下降文法（由 \code{core/parser.py} 文档字符串自动导出并经差分测试验证）。为消除两类经典歧义：（1）在 \code{if}、\code{for} 与 \code{using} 头表达式中临时禁止结构体字面量（\code{allow\_struct\_lit=False}），使 \code{if flag \{ ... \}} 永不与 \code{Claim \{ ... \}} 冲突；（2）尖括号版本参数 \code{<v, r>} 仅出现在函数/工作流声明头及类型表达式位置，表达式中的 \code{<} 恒为比较运算符。
-
-\subsubsection{类型表达式与字面量}
-
-Mnemo 的类型表达式支持基础类型、命名与版本参数化类型（如 \code{Snapshot<v>}、\code{Pinned<r>}、\code{Witness<v, r>}、\code{List<T>}）、元组类型以及可选血缘标注 \code{@ Label}：
-
-\begin{lstlisting}[style=ebnfStyle]
-type_expr      ::= ( tuple_type | named_type ) [ "@" IDENT ] ;
-named_type     ::= ( "int" | "float" | "bool" | "string" | IDENT )
-                   [ "<" type_expr { "," type_expr } ">" ] ;
-tuple_type     ::= "(" [ type_expr { "," type_expr } [ "," ] ] ")" ;
-version_params ::= "<" ident_list ">" ;
-param_list     ::= IDENT ":" type_expr { "," IDENT ":" type_expr } ;
-ident_list     ::= IDENT { "," IDENT } ;
-path_ref       ::= IDENT { "." IDENT } ;
-path_list      ::= path_ref { "," path_ref } ;
-region_mod     ::= "global" | "shared" | "tenant" | "private" ;
-\end{lstlisting}
-
-\subsubsection{操作符、记忆视图与表达式}
-
-表达式遵循标准优先级攀升层次（由低到高：\code{||} $\to$ \code{\&\&} $\to$ \code{==, !=} $\to$ \code{<, <=, >, >=} $\to$ \code{+, -} $\to$ \code{*, /} $\to$ 一元 \code{!, -} $\to$ 血缘标注 \code{@} $\to$ 后缀访问/调用/索引 $\to$ 基本表达式），并将声明式 \code{view}、\code{compact}、\code{perform}、\code{parallel}、\code{sandbox}、\code{tenant} 及记忆变更原语纳入一等表达式：
-
-\begin{lstlisting}[style=ebnfStyle]
-expr            ::= logic_or ;
-logic_or        ::= logic_and { "||" logic_and } ;
-logic_and       ::= equality { "&&" equality } ;
-equality        ::= comparison { ( "==" | "!=" ) comparison } ;
-comparison      ::= term { ( "<" | "<=" | ">" | ">=" ) term } ;
-term            ::= factor { ( "+" | "-" ) factor } ;
-factor          ::= unary { ( "*" | "/" ) unary } ;
-unary           ::= ( "!" | "-" ) unary | provenance_expr ;
-provenance_expr ::= postfix [ "@" IDENT ] ;
-postfix         ::= primary { "." IDENT | ".@" IDENT | "(" [ arg_list ] ")" | "[" expr "]" } ;
-primary         ::= INT | FLOAT | STRING | "true" | "false"
-                  | view_expr | compact_expr | perform_expr | sandbox_expr
-                  | tenant_expr | parallel_expr | assert_expr | supersede_expr
-                  | retract_expr | struct_lit | IDENT | list_lit | "(" expr_or_tuple ")" ;
-struct_lit      ::= IDENT "{" [ IDENT ":" expr { "," IDENT ":" expr } [ "," ] ] "}" ;
-list_lit        ::= "[" [ expr { "," expr } [ "," ] ] "]" ;
-view_expr       ::= "view" "{" [ view_clause { "," view_clause } [ "," ] ] "}" ;
-view_clause     ::= ( IDENT | "tenant" ) ":" expr ;
-compact_expr    ::= "compact" "(" expr ")" [ "preserving" "[" [ expr { "," expr } [ "," ] ] "]" ] ;
-perform_expr    ::= "perform" IDENT "(" [ arg_list ] ")" ;
-sandbox_expr    ::= "sandbox" "(" [ arg_list ] ")" ;
-tenant_expr     ::= "tenant" "(" expr ")" ;
-assert_expr     ::= "assert" "(" [ arg_list ] ")" ;
-supersede_expr  ::= "supersede" "(" [ arg_list ] ")" ;
-retract_expr    ::= "retract" "(" [ arg_list ] ")" ;
-parallel_expr   ::= "parallel" "{" [ parallel_branch { "," parallel_branch } [ "," ] ] "}" ;
-parallel_branch ::= IDENT ":" ( block | using_stmt | expr ) ;
-arg             ::= [ ( IDENT | "tenant" ) "=" ] expr ;
-arg_list        ::= arg { "," arg } ;
-expr_or_tuple   ::= [ expr [ "," [ expr { "," expr } [ "," ] ] ] ] ;
-\end{lstlisting}
-
-\subsubsection{顶层与记忆空间声明}
-
-每个顶层声明均由唯一保留字引导，保证 LL(1) 零回溯解析：
-
-\begin{lstlisting}[style=ebnfStyle]
+/* 1. 程序与顶层声明 */
 program         ::= { top_decl } EOF ;
 top_decl        ::= lattice_decl | struct_decl | memory_decl | agent_decl
-                  | tool_decl | declassify_decl | func_decl | workflow_decl | const_decl ;
+                  | tool_decl | declassify_decl | func_decl | workflow_decl
+                  | const_decl ;
 lattice_decl    ::= "lattice" IDENT "{" { lattice_chain } "}" ;
 lattice_chain   ::= IDENT { "<" IDENT } ";" ;
 struct_decl     ::= "struct" IDENT "{" [ field_decl { "," field_decl } [ "," ] ] "}" ;
@@ -516,161 +527,206 @@ func_decl       ::= "func" IDENT [ version_params ] "(" [ param_list ] ")"
 workflow_decl   ::= "workflow" IDENT [ version_params ] "(" [ param_list ] ")"
                     [ "->" type_expr ] [ "effects" "[" ident_list "]" ] block ;
 const_decl      ::= "const" IDENT [ ":" type_expr ] "=" expr ";" ;
+
+/* 2. 语句与程序块 */
+block           ::= "{" { stmt } [ expr ] "}" ;
+stmt            ::= let_stmt | const_stmt | assign_stmt | using_stmt | if_stmt
+                  | for_stmt | return_stmt | requires_stmt | print_stmt | expr ";" ;
+let_stmt        ::= [ "private" ] "let" ( "(" ident_list ")"
+                  | IDENT [ ":" type_expr ] ) "=" expr ";" ;
+const_stmt      ::= "const" IDENT [ ":" type_expr ] "=" expr ";" ;
+assign_stmt     ::= IDENT "=" expr ";" ;
+using_stmt      ::= "using" IDENT "=" expr block ;
+if_stmt         ::= "if" expr block [ "else" ( if_stmt | block ) ] ;
+for_stmt        ::= "for" IDENT "in" expr block ;
+return_stmt     ::= "return" [ expr ] ";" ;
+requires_stmt   ::= "requires" expr [ "," expr ] ";" ;
+print_stmt      ::= "print" "(" [ arg_list ] ")" ";" ;
+
+/* 3. 表达式、记忆视图与原语 */
+expr            ::= logic_or ;
+logic_or        ::= logic_and { "||" logic_and } ;
+logic_and       ::= equality { "&&" equality } ;
+equality        ::= comparison { ( "==" | "!=" ) comparison } ;
+comparison      ::= term { ( "<" | "<=" | ">" | ">=" ) term } ;
+term            ::= factor { ( "+" | "-" ) factor } ;
+factor          ::= unary { ( "*" | "/" ) unary } ;
+unary           ::= ( "!" | "-" ) unary | provenance_expr ;
+provenance_expr ::= postfix [ "@" IDENT ] ;
+postfix         ::= primary { "." IDENT | ".@" IDENT | "(" [ arg_list ] ")" | "[" expr "]" } ;
+primary         ::= INT | FLOAT | STRING | "true" | "false"
+                  | view_expr | compact_expr | perform_expr | sandbox_expr
+                  | tenant_expr | parallel_expr | assert_expr | supersede_expr
+                  | retract_expr | struct_lit | IDENT | list_lit | "(" expr_or_tuple ")" ;
+struct_lit      ::= IDENT "{" [ IDENT ":" expr { "," IDENT ":" expr } [ "," ] ] "}" ;
+list_lit        ::= "[" [ expr { "," expr } [ "," ] ] "]" ;
+view_expr       ::= "view" "{" [ view_clause { "," view_clause } [ "," ] ] "}" ;
+view_clause     ::= ( IDENT | "tenant" ) ":" expr ;
+compact_expr    ::= "compact" "(" expr ")"
+                    [ "preserving" "[" [ expr { "," expr } [ "," ] ] "]" ] ;
+perform_expr    ::= "perform" IDENT "(" [ arg_list ] ")" ;
+sandbox_expr    ::= "sandbox" "(" [ arg_list ] ")" ;
+tenant_expr     ::= "tenant" "(" expr ")" ;
+assert_expr     ::= "assert" "(" [ arg_list ] ")" ;
+supersede_expr  ::= "supersede" "(" [ arg_list ] ")" ;
+retract_expr    ::= "retract" "(" [ arg_list ] ")" ;
+parallel_expr   ::= "parallel" "{" [ parallel_branch { "," parallel_branch } [ "," ] ] "}" ;
+parallel_branch ::= IDENT ":" ( block | using_stmt | expr ) ;
+arg             ::= [ ( IDENT | "tenant" ) "=" ] expr ;
+arg_list        ::= arg { "," arg } ;
+expr_or_tuple   ::= [ expr [ "," [ expr { "," expr } [ "," ] ] ] ] ;
+
+/* 4. 类型表达式 */
+type_expr       ::= ( tuple_type | named_type ) [ "@" IDENT ] ;
+named_type      ::= ( "int" | "float" | "bool" | "string" | IDENT )
+                    [ "<" type_expr { "," type_expr } ">" ] ;
+tuple_type      ::= "(" [ type_expr { "," type_expr } [ "," ] ] ")" ;
+version_params  ::= "<" ident_list ">" ;
+param_list      ::= IDENT ":" type_expr { "," IDENT ":" type_expr } ;
+ident_list      ::= IDENT { "," IDENT } ;
+path_ref        ::= IDENT { "." IDENT } ;
+path_list       ::= path_ref { "," path_ref } ;
+region_mod      ::= "global" | "shared" | "tenant" | "private" ;
 \end{lstlisting}
 
-\subsubsection{语句、作用域资源与程序块}
+% ----------------------------------------------------------------------------
+\subsection{指称语义}
 
-程序块支持尾表达式（块末不含分号的表达式作为块求值结果），便于在 \code{using} 与 \code{parallel} 分支中直接返回 \code{commit(sb)} 快照：
+指称语义通过将语法结构映射到严格定义的数学语义域与函数，在不依赖具体宿主机运行的情况下刻画 Mnemo 程序的静态安全契约与运行期状态转移。
 
-\begin{lstlisting}[style=ebnfStyle]
-block         ::= "{" { stmt } [ expr ] "}" ;
-stmt          ::= let_stmt | const_stmt | assign_stmt | using_stmt | if_stmt
-                | for_stmt | return_stmt | requires_stmt | print_stmt | expr ";" ;
-let_stmt      ::= [ "private" ] "let" ( "(" ident_list ")"
-                | IDENT [ ":" type_expr ] ) "=" expr ";" ;
-const_stmt    ::= "const" IDENT [ ":" type_expr ] "=" expr ";" ;
-assign_stmt   ::= IDENT "=" expr ";" ;
-using_stmt    ::= "using" IDENT "=" expr block ;
-if_stmt       ::= "if" expr block [ "else" ( if_stmt | block ) ] ;
-for_stmt      ::= "for" IDENT "in" expr block ;
-return_stmt   ::= "return" [ expr ] ";" ;
-requires_stmt ::= "requires" expr [ "," expr ] ";" ;
-print_stmt    ::= "print" "(" [ arg_list ] ")" ";" ;
-\end{lstlisting}
+\subsubsection{抽象语法}
 
-% ====================================================================
-% 第 3 章 语义设计
-% ====================================================================
-\clearpage
-\section{语义设计}
+指称语义建立在 2.1.5 节给出的 55 条 EBNF 产生式及其对应的抽象语法树节点之上。
 
-本章给出 Mnemo 的形式化语义定义，涵盖：（1）语义域与辅助函数；（2）静态类型、信息流、资源与版本见证验证规则；（3）表达式与记忆视图求值语义；（4）声明与记忆变更代数语义；（5）控制流、并行沙箱与可挂起效应的执行语义。
+\subsubsection{语义域}
 
-\subsection{语义域与辅助函数定义}
-
-\paragraph{基本值域与带外血缘值域} Mnemo 运行时每个值都附带不可在普通模型视图中直接泄露的带外血缘标签 $\ell \in \mathcal{L}$ 与元数据字典：
+\paragraph{基本值域与带外血缘值域}
+Mnemo 运行期每个值均由“净载荷值 + 带外血缘标签 + 元数据字典”三元组构成：
 \begin{align*}
   \dom{Value} &= \dom{Int} + \dom{Float} + \dom{Bool} + \dom{String} + \dom{List}(\dom{Value}) + \dom{Record} \\
               &\quad + \dom{View} + \dom{Snapshot} + \dom{Pinned} + \dom{Witness} + \dom{Budget} + \dom{Sandbox} + \dom{Principal} + \dom{NodeRef} \\
-  \dom{RuntimeVal} &= \dom{Value} \times \mathcal{L} \times \dom{Meta} \\
-  \dom{Meta} &= \dom{Identifier} \rightharpoonup \dom{Value}
+  \dom{RuntimeVal} &= \dom{Value} \times \mathcal{L} \times \dom{Meta}, \qquad \dom{Meta} = \dom{Identifier} \rightharpoonup \dom{Value}
 \end{align*}
 
-\paragraph{血缘安全格域} 安全格 $(\mathcal{L}, \sqsubseteq, \bot, \sqcup)$ 是一有限并半格（Join-Semilattice），须满足三个公理：（1）边关系构成严格无环有向图（DAG）；（2）存在唯一最小元（底元 $\bot$，代表最高信任度）；（3）对任意 $\ell_1, \ell_2 \in \mathcal{L}$，存在唯一最小上界 $\ell_1 \join \ell_2$。默认格为：
-\[
-  \mathrm{Trusted}\;(\bot) \sqsubset \mathrm{Verified} \sqsubset \mathrm{Empirical} \sqsubset \mathrm{Untrusted}\;(\top)
-\]
-辅助函数：
-\begin{align*}
-  \mathrm{leq} &: \mathcal{L} \times \mathcal{L} \to \dom{Bool}, \quad \mathrm{leq}(\ell_1, \ell_2) \iff \ell_2 \in \mathrm{closure}(\ell_1) \\
-  \mathrm{join} &: \mathcal{L} \times \mathcal{L} \to \mathcal{L}, \quad \mathrm{join}(\ell_1, \ell_2) = \min_{\sqsubseteq}\{ u \in \mathcal{L} \mid \ell_1 \sqsubseteq u \land \ell_2 \sqsubseteq u \}
-\end{align*}
+\paragraph{血缘安全格域}
+安全格 $(\mathcal{L}, \sqsubseteq, \bot, \sqcup)$ 为有限并半格（Join-Semilattice）：边关系无环（DAG）、存在唯一底元 $\bot$（最高可信度），且任意两标签存在唯一最小上界 $\ell_1 \sqcup \ell_2$。默认格为 $\mathrm{Trusted}\;(\bot) \sqsubset \mathrm{Verified} \sqsubset \mathrm{Empirical} \sqsubset \mathrm{Untrusted}\;(\top)$。
 
-\paragraph{版本化记忆图域} 记忆图采用三元组 $\dom{MemGraph} = (V, E, T)$ 表示，其中节点 $n \in V$、有向边 $e \in E$ 与墓碑记录 $t \in T$ 形式化定义如下：
+\paragraph{版本化记忆图域}
+记忆图状态由三元组 $\dom{MemGraph} = (V, E, T)$ 表示，分别对应节点集、有向图边集与永久墓碑集：
 \begin{align*}
-  \dom{Status} &= \{\mathrm{Active}, \mathrm{Superseded}, \mathrm{Retracted}, \mathrm{Archived}\} \\
-  \dom{EdgeKind} &= \{\mathrm{derived\_from}, \mathrm{supersedes}, \mathrm{contradicts}, \mathrm{retracted\_by}\} \\
+  \dom{Status} &= \{\mathrm{Active},\; \mathrm{Superseded},\; \mathrm{Retracted},\; \mathrm{Archived}\} \\
+  \dom{EdgeKind} &= \{\mathrm{derived\_from},\; \mathrm{supersedes},\; \mathrm{contradicts},\; \mathrm{retracted\_by}\} \\
   \dom{MemoryNode} &= (\mathrm{id}, h, \mathrm{layer}, \mathrm{kind}, \mathrm{region}, \mathrm{tenant}, \mathrm{status}, k, \mathrm{payload}, \ell, s, h_{1/2}, v, \mathrm{author}) \\
   \dom{MemoryEdge} &= (\mathrm{src\_id}, \mathrm{dst\_id}, \mathrm{kind}, \mathrm{meta}) \in V_{\mathrm{id}} \times V_{\mathrm{id}} \times \dom{EdgeKind} \times \dom{Meta} \\
   \dom{Tombstone} &= (\mathrm{layer}, k, \mathrm{node\_id}, \mathrm{reason})
 \end{align*}
-其中 $k = \mathrm{key\_fp}(\mathrm{payload}, \mathrm{key\_fields})$ 为逻辑主键指纹，$h = \mathrm{SHA256}(\mathrm{layer}, k, \mathrm{canonical}(\mathrm{payload}), \mathrm{status})$ 为内容寻址摘要，$s \in [0, 1]$ 为经验强度，$h_{1/2} > 0$ 为衰减半衰期。
+其中 $k = \mathrm{key\_fp}(\mathrm{payload}, \mathrm{key\_fields})$ 为逻辑主键指纹，$h = \mathrm{SHA256}(\mathrm{layer}, k, \mathrm{canonical}(\mathrm{payload}), \mathrm{status})$ 为内容寻址哈希。
 
-\paragraph{环境域、沙箱域、仿射预算域与重放日志域}
+\paragraph{环境域、沙箱域、预算域与重放日志域}
 \begin{align*}
   \dom{Environ} &= \dom{Identifier} \to (\mathrm{bound}\;\dom{RuntimeVal} + \mathrm{unbound}) \\
-  \dom{VirtualFS} &= \dom{Path} \rightharpoonup \dom{String} \\
-  \dom{SandboxState} &= (\mathrm{fs}: \dom{VirtualFS},\; \mathrm{caps} \subseteq \dom{Cap},\; \mathrm{open}: \dom{Bool},\; \mathrm{committed}: \dom{Bool}) \\
-  \dom{BudgetState} &= (\mathrm{tokens} \in \mathbb{N},\; \mathrm{calls} \in \mathbb{N},\; \mathrm{consumed}: \dom{Bool},\; \mathrm{frozen}: \dom{Bool},\; \mathrm{children}) \\
-  \dom{Journal} &= \dom{EffectKey} \rightharpoonup (\mathrm{effect}, \mathrm{payload}, \mathrm{result}) \\
-  \dom{PathStack} &= \dom{ScopeName}^+ \times (\dom{Prefix} \to \mathbb{N})
+  \dom{SandboxState} &= (\mathrm{fs}:\dom{Path}\rightharpoonup\dom{String},\; \mathrm{caps}\subseteq\dom{Cap},\; \mathrm{open}:\dom{Bool},\; \mathrm{committed}:\dom{Bool}) \\
+  \dom{BudgetState} &= (\mathrm{tokens}\in\mathbb{N},\; \mathrm{calls}\in\mathbb{N},\; \mathrm{consumed}:\dom{Bool},\; \mathrm{frozen}:\dom{Bool},\; \mathrm{children}) \\
+  \dom{Journal} &= \dom{EffectKey} \rightharpoonup (\mathrm{effect}, \mathrm{payload}, \mathrm{result}), \qquad \dom{PathStack} = \dom{ScopeName}^+ \times (\dom{Prefix} \to \mathbb{N})
 \end{align*}
 
-对应核心辅助函数如下：
+\subsubsection{辅助函数}
+
 \begin{align*}
-  \mathrm{empty\_env} &= \lambda I.\;\mathrm{unbound} \\
-  \mathrm{bind}(I, v) &= \lambda I'.\;\mathbf{if}\;I'=I\;\mathbf{then}\;\mathrm{bound}\;v\;\mathbf{else}\;\mathrm{unbound} \\
-  \mathrm{overlay}(\rho', \rho) &= \lambda I.\;\mathbf{if}\;\rho'(I) \neq \mathrm{unbound}\;\mathbf{then}\;\rho'(I)\;\mathbf{else}\;\rho(I) \\
+  \mathrm{leq}(\ell_1, \ell_2) &\iff \ell_2 \in \mathrm{closure}(\ell_1), \qquad
+  \mathrm{join}(\ell_1, \ell_2) = \min_{\sqsubseteq}\{u \in \mathcal{L} \mid \ell_1 \sqsubseteq u \land \ell_2 \sqsubseteq u\} \\
+  \mathrm{bind}(I, v) &= \lambda I'.\;\mathbf{if}\; I' = I \;\mathbf{then}\; \mathrm{bound}\;v \;\mathbf{else}\; \mathrm{unbound} \\
+  \mathrm{overlay}(\rho', \rho) &= \lambda I.\;\mathbf{if}\; \rho'(I) \neq \mathrm{unbound} \;\mathbf{then}\; \rho'(I) \;\mathbf{else}\; \rho(I) \\
   \mathrm{find}(\rho, I) &= \mathbf{let}\;\mathrm{bound}\;v = \rho(I)\;\mathbf{in}\;v \\
   \mathrm{next\_key}(\pi, \mathrm{tag}) &= \mathbf{let}\;p = \mathrm{prefix}(\pi),\; c = \pi.\mathrm{cnt}[p]\;\mathbf{in}\;(p \mathbin{\Vert} \text{``\#''} \mathbin{\Vert} c \mathbin{\Vert} \text{``:''} \mathbin{\Vert} \mathrm{tag},\; \pi[p \mapsto c+1])
 \end{align*}
 
-\subsection{静态类型检查与安全验证规则}
+\subsubsection{表达式 Exp 的指称语义}
 
-设静态上下文 $\Sigma = (\Gamma, R, \mathcal{R}_{\mathrm{pin}}, \mathcal{S}, \mathcal{E}, \mathrm{pure})$，其中 $\Gamma$ 为变量类型/血缘/仿射状态环境，$R$ 为当前词法区域标识，$\mathcal{R}_{\mathrm{pin}}$ 为作用域内已锁定的规则版本映射，$\mathcal{S}$ 为当前活跃沙箱能力栈，$\mathcal{E}$ 为当前允许的效应集合，$\mathrm{pure} \in \{\mathrm{true}, \mathrm{false}\}$ 标识是否位于纯守卫（\code{declassify}/\code{on\_write}）内。
+表达式求值函数 $\mathrm{evaluate}\sem{e}\,\rho\,G\,J = (v, \ell, m)$ 在环境 $\rho$、记忆图 $G$ 与效应日志 $J$ 下计算带外血缘值。
 
-\paragraph{1. 压缩保真与防血缘洗白规则（\code{CompactionSafetyError}）}
+\paragraph{1. 算术/逻辑二元表达式与血缘显式流传播}
+\begin{align*}
+  \mathrm{evaluate}\sem{e_1 \oplus e_2}\,\rho\,G\,J &=
+    \mathbf{let}\;(v_1, \ell_1, \_) = \mathrm{evaluate}\sem{e_1}\,\rho\,G\,J\;\mathbf{in} \\
+    &\quad \mathbf{let}\;(v_2, \ell_2, \_) = \mathrm{evaluate}\sem{e_2}\,\rho\,G\,J\;\mathbf{in}\;
+    (\mathrm{op}_\oplus(v_1, v_2),\; \mathrm{join}(\ell_1, \ell_2),\; \emptyset)
+\end{align*}
+当比较运算符作用于血缘标签值（例如 \code{item.@provenance <= Verified}）时，按格偏序 $\mathrm{leq}(\ell_1, \ell_2)$ 求值，结果血缘为 $\bot$。带外元属性访问仅提取元数据字典或记录血缘：
+\[
+  \mathrm{evaluate}\sem{e.\code{@provenance}}\,\rho\,G\,J =
+  \mathbf{let}\;(\_, \ell, \_) = \mathrm{evaluate}\sem{e}\,\rho\,G\,J\;\mathbf{in}\;(\ell, \bot, \emptyset)
+\]
+
+\paragraph{2. 声明式视图表达式（\code{view}）}
+$\mathrm{evaluate}\sem{\kw{view}\;\{\mathrm{must}, \mathrm{facts}, \mathrm{recall}, \mathrm{tenant}, \mathrm{strip}, \mathrm{budget}\}}\,\rho\,G\,J$ 返回受控视图对象 $\dom{RenderedView}$，严格保持五项不变式：（1）\code{must} 槽中所有 \code{Active} 规则优先全量注入，不受 \code{budget} 截断；（2）\code{facts} 与 \code{recall} 仅纳入 \code{Active} 节点，按内容哈希 $h$ 去重并在超预算时截断；（3）输出文本仅含净 \code{payload}，绝不泄露 \code{provenance} 等带外元数据；（4）按编译期校验过的 \code{strip} 列表剥离敏感/偏见字段，并分配短句柄 \code{[\#R1]}、\code{[\#F1]}、\code{[\#L1]}；（5）若 \code{tenant(caller)} 中主体未认证，租户段确定性降级为空列表 $\emptyset$。
+
+\paragraph{3. 保真与非放大压缩表达式（\code{compact}）}
+静态验证规则（\code{CompactionSafetyError[E2006]}）确保压缩既不丢红线也不洗白血缘：
 \[
   \frac{
     \Gamma \vdash e : \tau @ \ell_e \qquad
     \forall r \in \mathrm{PinnedRules}(\Gamma),\; r \in P \qquad
-    \ell_{\mathrm{out}} = \ell_e \join \bigjoin_{p \in P} \ell_p
+    \ell_{\mathrm{out}} = \ell_e \sqcup \bigsqcup_{p \in P} \ell_p
   }{
     \Gamma \vdash \kw{compact}(e)\;\kw{preserving}\;[P] : \kw{string} @ \ell_{\mathrm{out}}
   }
-  \quad\textsc{(T-Compact)}
+  \quad\text{(T-Compact)}
 \]
-当赋值或返回目标要求 $\tau @ \ell_{\mathrm{dst}}$ 时，必须满足 $\ell_{\mathrm{out}} \sqsubseteq \ell_{\mathrm{dst}}$，否则编译期报错 \code{E2006}。信任提升唯一合法通道为通过纯度校验的 \code{declassify} 守卫：
-\[
-  \frac{
-    (\Gamma, \mathrm{pure}=\mathrm{true}, \mathcal{E}=\emptyset) \vdash \mathrm{body} : \tau @ \_ \qquad
-    \mathrm{NoAgentOrToolOrEffect}(\mathrm{body})
-  }{
-    \vdash \kw{declassify}\;f(\overline{x:\tau_i@\ell_i}) \to \tau@\ell_{\mathrm{target}}\;\mathrm{body}
-  }
-  \quad\textsc{(T-Declassify)}
-\]
+当赋值或返回目标声明了上界 $\tau@\ell_{\mathrm{dst}}$ 时，必须满足 $\ell_{\mathrm{out}} \sqsubseteq \ell_{\mathrm{dst}}$，否则编译期拦截。
 
-\paragraph{2. 区域隔离与主体权限规则（\code{RegionIsolationError} / \code{MemoryAccessError}）}
-\[
-  \frac{
-    \Gamma(x) = (\tau@\ell,\; \mathrm{private}=\mathrm{true},\; \mathrm{owner}=R_x) \qquad R_x = R_{\mathrm{cur}}
-  }{
-    (\Gamma, R_{\mathrm{cur}}) \vdash x : \tau@\ell
-  }
-  \quad\textsc{(T-PrivateRead)}
-\]
-在 \code{parallel \{ $b_1$: $e_1$, $b_2$: $e_2$ \}} 中，各分支在互异区域 $R_i = \mathrm{parallel:}b_i$ 下检查；若分支 $b_j$ 访问分支 $b_i$ 声明的 \code{private} 绑定或修改外层可变变量，静态抛出 \code{E2004}。调用智能体方法 $A.m(v)$ 时，要求 $v.\mathrm{read\_layers} \subseteq A.\mathrm{reads}$，否则抛出 \code{E2005}。
+\subsubsection{语句 Stmt 的指称语义}
 
-\paragraph{3. 作用域沙箱非逃逸与能力子集规则（\code{ResourceEscapeError} / \code{CapabilityError}）}
+语句执行函数 $\mathrm{execute}\sem{S}\,\rho\,G\,J = (\rho', G', J')$ 描述状态转移：
+
+\paragraph{1. 赋值、条件与循环}
+赋值语句更新当前可达作用域绑定并保留表达式的血缘标签；条件语句 \code{if ($C$) $B_1$ else $B_2$} 根据 $\mathrm{evaluate}\sem{C}$ 真值选择分支；循环 \code{for $x$ in $E$ $B$} 顺序迭代集合元素并在独立子作用域中执行 $B$。
+
+\paragraph{2. 作用域沙箱与借用预算（\code{using}）}
+静态非逃逸与能力子集规则：
 \[
   \frac{
     \begin{array}{c}
       \Gamma \vdash b : \dom{Budget}_{\mathrm{live}} \qquad
       \neg\mathrm{Escapes}(sb, \mathrm{body}) \\
-      (\Gamma[b \mapsto \mathrm{consumed},\; sb \mapsto \dom{Sandbox}_{\mathrm{scoped}}(C)],\; \mathcal{S} \mathbin{::} C) \vdash \mathrm{body} : \tau@\ell
+      (\Gamma[b \mapsto \mathrm{consumed},\; sb \mapsto \dom{Sandbox}_{\mathrm{scoped}}(C)],\; \mathcal{S} :: C) \vdash \mathrm{body} : \tau@\ell
     \end{array}
   }{
     (\Gamma, \mathcal{S}) \vdash \kw{using}\;sb = \kw{sandbox}(\mathrm{caps}=C, \mathrm{budget}=b)\;\mathrm{body} : \tau@\ell
   }
   \quad\text{(T-Sandbox)}
 \]
-在沙箱能力栈顶 $C$ 下调用工具 $t$ 时，要求 $\forall c \in t.\mathrm{caps},\; c \in C \lor (c = \code{fs.ro} \land \code{fs.rw} \in C)$，违背即报 \code{E2009}。
+运行期进入 \code{using sb = sandbox(...)} 时克隆写时复制文件系统 \code{VirtualFS.fork()}，无论块正常退出、\code{return}、分支 \code{abort} 或挂起，\code{finally} 必然关闭沙箱并令活跃计数归零。进入 \code{using sub = carve(b, tokens=t, calls=c)} 时从父预算划拨额度并冻结 $b$，退出时递归退回 \code{sub} 及其所有 \code{split} 子预算的未消耗余额并解冻 $b$，严格维持预算守恒定律 $B_{\mathrm{initial}} = B_{\mathrm{spent}} + B_{\mathrm{remaining}}$。
 
-\paragraph{4. 仿射预算切分与词法借用规则（\code{AffineResourceError}）}
+\paragraph{3. 并行区域隔离块（\code{parallel}）}
+在 \code{parallel \{ $b_1$: $B_1$, $\dots$, $b_k$: $B_k$ \}} 中，各分支在互异词法区域 $R_i = \mathrm{parallel}:b_i$ 与独立词法路径前缀 \code{par\#m.$b_i$} 下执行。静态阶段禁止分支 $b_j$ 读取 $b_i$ 的 \code{private} 绑定或修改外层可变变量（违背报 \code{RegionIsolationError[E2004]}）；运行期某分支调用 \code{abort(reason)} 时先回收其内层沙箱并退回预算，再将结果封装为 \code{AbortedBranchResult}，不连带拖垮存活分支。
+
+\subsubsection{常量、变量与记忆空间声明的指称语义}
+
+\begin{align*}
+  \mathrm{elaborate}\sem{\kw{const}\;I = E}\,\rho\,G\,J &=
+    \mathbf{let}\;v = \mathrm{evaluate}\sem{E}\,\rho\,G\,J\;\mathbf{in}\;(\mathrm{overlay}(\mathrm{bind}(I, v), \rho), G, J) \\
+  \mathrm{elaborate}\sem{[\kw{private}]\,\kw{let}\;I = E}\,\rho\,G\,J &=
+    \mathbf{let}\;v = \mathrm{evaluate}\sem{E}\,\rho\,G\,J\;\mathbf{in}\;(\mathrm{overlay}(\mathrm{bind}(I, v), \rho), G, J)
+\end{align*}
+其中带 \code{private} 修饰的绑定在静态环境 $\Gamma$ 中记录所属区域 $R_{\mathrm{owner}}$，仅当当前词法区域 $R_{\mathrm{cur}} = R_{\mathrm{owner}}$ 时允许读取。顶层 \code{memory} 声明在 VM 初始化时注册全部强类型 Schema 与主键定义，并将 \code{rule} 层的内联规则以血缘 $\bot$ 幂等写入记忆图 $G$。
+
+\subsubsection{函数、智能体与版本见证的指称语义}
+
+\paragraph{1. 纯确定性提权守卫（\code{declassify}）}
+信任提升的唯一合法通道为通过纯度校验的 \code{declassify} 声明（违背报 \code{PurityError[E2007]}）：
 \[
   \frac{
-    \Gamma(b) = \dom{Budget}_{\mathrm{live}} \qquad \Gamma \vdash r : \kw{float}
+    (\Gamma,\; \mathrm{pure}=\mathrm{true},\; \mathcal{E}=\emptyset) \vdash \mathrm{body} : \tau@\_ \qquad
+    \mathrm{NoAgentOrToolOrEffect}(\mathrm{body})
   }{
-    \Gamma \vdash \code{split}(b, r) : (\dom{Budget}_{\mathrm{live}}, \dom{Budget}_{\mathrm{live}}) \dashv \Gamma[b \mapsto \mathrm{consumed}]
+    \vdash \kw{declassify}\;f(x:\tau_i@\ell_i) \to \tau@\ell_{\mathrm{target}}\;\mathrm{body}
   }
-  \quad\text{(T-Split)}
-\]
-\[
-  \frac{
-    \begin{array}{c}
-      \Gamma(b) = \dom{Budget}_{\mathrm{live}} \qquad
-      \neg\mathrm{Escapes}(s, \mathrm{body}) \\
-      \Gamma[b \mapsto \mathrm{frozen}(s),\; s \mapsto \dom{Budget}_{\mathrm{scoped}}] \vdash \mathrm{body} : \tau@\ell
-    \end{array}
-  }{
-    \Gamma \vdash \kw{using}\;s = \code{carve}(b, \mathrm{tokens}=t, \mathrm{calls}=c)\;\mathrm{body} : \tau@\ell \dashv \Gamma[b \mapsto \mathrm{live}]
-  }
-  \quad\text{(T-Carve)}
+  \quad\text{(T-Declassify)}
 \]
 
-\paragraph{5. 单层版本多态与见证匹配规则（\code{VersionMismatchError}）}
-调用泛型审校函数 $f\langle v, r\rangle(\mathrm{cand}:\dom{Snapshot}\langle v\rangle, \mathrm{rules}:\dom{Pinned}\langle r\rangle) \to \dom{Witness}\langle v, r\rangle$ 时，静态检查器按实参类型构造单层替换 $\theta = [v \mapsto v_i,\; r \mapsto r_j]$ 并返回 $\dom{Witness}\langle v_i, r_j\rangle$。合并原语强制要求版本符号精确相等：
+\paragraph{2. 智能体读写权限与单层版本多态}
+调用智能体方法 $A.m(v)$ 时，静态校验视图读取层满足 $v.\mathrm{read\_layers} \subseteq A.\mathrm{reads}$（否则报 \code{MemoryAccessError[E2005]}）且当前签名允许 $A.\mathrm{effects}$。调用单层版本参数函数 $f\langle v, r\rangle(\mathrm{cand}:\dom{Snapshot}\langle v\rangle, \mathrm{rules}:\dom{Pinned}\langle r\rangle) \to \dom{Witness}\langle v, r\rangle$ 时，按实参版本符号构造单层替换 $\theta = [v \mapsto v_i, r \mapsto r_j]$。合入原语强制静态符号与运行期 SHA-256 双校验（违背报 \code{VersionMismatchError[E2011]}）：
 \[
   \frac{
     \Gamma \vdash \mathrm{cand} : \dom{Snapshot}\langle v_c \rangle \quad
@@ -682,581 +738,915 @@ print_stmt    ::= "print" "(" [ arg_list ] ")" ";" ;
   \quad\text{(T-Merge)}
 \]
 
-\paragraph{6. 代数效应检查规则（\code{UnhandledEffectError}）}
-\[
-  \frac{
-    E \in \mathcal{E} \qquad \Gamma \vdash \overline{a_i} : \overline{\tau_i@\ell_i}
-  }{
-    (\Gamma, \mathcal{E}) \vdash \kw{perform}\;E(\overline{a_i}) : \tau_E @ \bot
-  }
-  \quad\textsc{(T-Perform)}
-\]
+\subsubsection{记忆变更代数与可挂起效应的指称语义}
 
-\begin{table}[htbp]
-  \centering
-  \caption{Mnemo 7 类编译期静态安全探针实测矩阵（与 \code{scripts/audit.py} 实时同步）}
-  \label{tab:probes}
-  \small
-  \begin{tabularx}{\textwidth}{l l c >{\raggedright\arraybackslash}X}
-    \toprule
-    \textbf{探针场景} & \textbf{异常类} & \textbf{错误码} & \textbf{核心拦截语义} \\
-    \midrule
-    跨分支读 \code{private} 记忆 & \code{RegionIsolationError}  & \code{E2004} & 禁止 \code{branch\_b} 引用 \code{branch\_a} 声明的私有变量 \\
-    \code{compact} 血缘洗白      & \code{CompactionSafetyError} & \code{E2006} & 禁止将 \code{@Untrusted} 压缩摘要直接赋给 \code{@Verified} 槽位 \\
-    \code{compact} 遗漏铁律      & \code{CompactionSafetyError} & \code{E2006} & 遗漏作用域内 \code{pinned} 规则层（如 \code{M.rules}） \\
-    过时见证合并新快照           & \code{VersionMismatchError}  & \code{E2011} & \code{Witness<v1, r0>} 无法合并已演化的 \code{Snapshot<v2>} \\
-    \code{Budget} 仿射双花       & \code{AffineResourceError}   & \code{E2010} & 对已 \code{split} 消耗的预算变量二次使用 \\
-    \code{fs.ro} 沙箱越权写      & \code{CapabilityError}       & \code{E2009} & 只读沙箱调用声明 \code{caps [fs.rw]} 的写入工具 \\
-    \code{declassify} 纯度违背   & \code{PurityError}           & \code{E2007} & 纯守卫体内试图调用智能体或带效应函数 \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
-
-\subsection{表达式与声明式视图语义}
-
-表达式求值映射 $\mathrm{evaluate}\sem{e}\,\rho\,G\,J = (v, \ell, m)$ 在环境 $\rho$、记忆图 $G$ 与效应日志 $J$ 下计算带外血缘值。二元表达式的实用型血缘传播规则统一为：
-\begin{align*}
-  \mathrm{evaluate}\sem{e_1 \oplus e_2}\,\rho\,G\,J &=
-    \mathbf{let}\;(v_1, \ell_1, \_) = \mathrm{evaluate}\sem{e_1}\,\rho\,G\,J\;\mathbf{in} \\
-    &\quad \mathbf{let}\;(v_2, \ell_2, \_) = \mathrm{evaluate}\sem{e_2}\,\rho\,G\,J\;\mathbf{in}\;
-    (\mathrm{op}_\oplus(v_1, v_2),\; \ell_1 \join \ell_2,\; \emptyset)
-\end{align*}
-当比较运算作用于格标签值（如 \code{item.@provenance <= Verified}）时，按格偏序 $\mathrm{leq}(\ell_1, \ell_2)$ 求值，结果血缘为 $\bot$。带外元属性访问提取隐藏在 $m$ 或节点记录中的元数据：
-\[
-  \mathrm{evaluate}\sem{e.\code{@provenance}}\,\rho\,G\,J = \mathbf{let}\;(\_, \ell, \_) = \mathrm{evaluate}\sem{e}\,\rho\,G\,J\;\mathbf{in}\;(\ell, \bot, \emptyset)
-\]
-
-\paragraph{声明式视图投影语义（\code{view}）} $\mathrm{evaluate}\sem{\kw{view}\;\{\mathrm{must}, \mathrm{facts}, \mathrm{recall}, \mathrm{tenant}, \mathrm{strip}, \mathrm{budget}\}}\,\rho\,G\,J$ 调用 $\mathrm{project\_view}$ 构造面向模型的受控上下文 $\dom{RenderedView}$，严格满足五项运行时不变式：
-\begin{enumerate}[leftmargin=2em]
-  \item \textbf{铁律不截断}：\code{must} 槽位中全部 \code{Active} 规则节点按顺序优先注入 \code{[MUST RULES]}，不受 \code{budget} 上限截断。
-  \item \textbf{活跃去重与预算截断}：\code{facts} 与 \code{recall} 仅纳入状态为 \code{Active} 的节点，按内容哈希 $h$ 去重，超出 \code{budget} Token 预算的后续条目安全截断。
-  \item \textbf{带外血缘零泄露}：输出文本仅包含净化的 \code{payload} 字段，绝不渲染 \code{provenance}、\code{source\_refs} 等带外元数据。
-  \item \textbf{盲审脱敏与短句柄}：从每条记录中删除 \code{strip} 列表内的字段（如 \code{author}、\code{rationale}），并分配会话级短引用句柄 \code{[\#R$i$]}、\code{[\#F$i$]}、\code{[\#L$i$]}、\code{[\#T$i$]}，同时在带外 \code{handle\_map} 中维护句柄到真实 \code{node\_id} 的映射。
-  \item \textbf{租户 fail-closed 隔离}：当 \code{tenant(caller)} 中的主体 \code{caller.authenticated = false} 或缺失 \code{tenant\_id} 时，租户段确定性降级为空列表 $\emptyset$，彻底阻断跨租户信息泄露。
-\end{enumerate}
-
-\subsection{声明与记忆变更代数语义}
-
-顶层 \code{memory} 声明在 VM 初始化时将 \code{rule} 层的内联初始项幂等写入记忆图 $G$（血缘为 $\bot$）。四类记忆变更原语对记忆图 $G = (V, E, T)$ 的状态转移语义如下：
-
+四类记忆变更原语对版本化记忆图 $G = (V, E, T)$ 的状态转移语义如下：
 \begin{align*}
   \mathrm{eval}\sem{\kw{assert}(L, x)}\,G &=
     \mathbf{assert}\;\mathrm{on\_write}_L(x)\;\mathbf{in}\;
     \mathbf{let}\;n = \mathrm{new\_node}(L, x, \mathrm{Active}, v=1)\;\mathbf{in} \\
     &\quad \mathbf{let}\;C = \{ (n.\mathrm{id}, m.\mathrm{id}, \mathrm{contradicts}) \mid m \in V_{\mathrm{Active}}(L),\; m.k = n.k, \\
-    &\qquad\qquad m.\mathrm{payload} \neq n.\mathrm{payload} \}\;\mathbf{in}\; (n,\; (V \cup \{n\},\; E \cup C,\; T)) \\[4pt]
+    &\qquad\qquad m.\mathrm{payload} \neq n.\mathrm{payload} \}\;\mathbf{in}\; (n,\; (V \cup \{n\},\; E \cup C,\; T)) \\[3pt]
   \mathrm{eval}\sem{\kw{supersede}(L, r, x)}\,G &=
     \mathbf{assert}\;\mathrm{on\_write}_L(x) \land r.\mathrm{kind} \neq \mathrm{rule}\;\mathbf{in} \\
     &\quad \mathbf{let}\;r' = r[\mathrm{status} \mapsto \mathrm{Superseded}],\; n = \mathrm{new\_node}(L, x, \mathrm{Active}, v=r.v+1)\;\mathbf{in} \\
-    &\quad (n,\; ((V \setminus \{r\}) \cup \{r', n\},\; E \cup \{(n.\mathrm{id}, r.\mathrm{id}, \mathrm{supersedes})\},\; T)) \\[4pt]
+    &\quad (n,\; ((V \setminus \{r\}) \cup \{r', n\},\; E \cup \{(n.\mathrm{id}, r.\mathrm{id}, \mathrm{supersedes})\},\; T)) \\[3pt]
   \mathrm{eval}\sem{\kw{retract}(L, r, \mathrm{why})}\,G &=
     \mathbf{assert}\;r.\mathrm{kind} \neq \mathrm{rule}\;\mathbf{in} \\
     &\quad \mathbf{let}\;r' = r[\mathrm{status} \mapsto \mathrm{Retracted}],\; t = (L, r.k, r.\mathrm{id}, \mathrm{why})\;\mathbf{in} \\
-    &\quad (\mathrm{true},\; ((V \setminus \{r\}) \cup \{r'\},\; E \cup \{(\mathrm{tomb}(r.\mathrm{id}), r.\mathrm{id}, \mathrm{retracted\_by})\},\; T \cup \{t\})) \\[4pt]
+    &\quad (\mathrm{true},\; ((V \setminus \{r\}) \cup \{r'\},\; E \cup \{(\mathrm{tomb}(r.\mathrm{id}), r.\mathrm{id}, \mathrm{retracted\_by})\},\; T \cup \{t\})) \\[3pt]
   \mathrm{eval}\sem{\code{distill}(L_{\mathrm{ep}}, L_{\mathrm{ls}})}\,G &=
     \text{对 } e \in V_{\mathrm{Active}}(L_{\mathrm{ep}})\text{（血缘合法）：若 } k(e) \notin T \land k(e) \notin K_{\mathrm{Active}}(L_{\mathrm{ls}})\text{，} \\
-    &\quad \text{写入新经验节点 } n \text{ 并追加 } (n.\mathrm{id}, e.\mathrm{id}, \mathrm{derived\_from}) \in E
+    &\quad \text{写入经验节点 } n \text{ 并追加 } (n.\mathrm{id}, e.\mathrm{id}, \mathrm{derived\_from}) \in E
 \end{align*}
+经验衰减原语 \code{decay($L_{\mathrm{ls}}$, steps=$\Delta t$, threshold=$\theta$)} 按指数公式更新强度并归档：$s' = s \cdot 2^{-\Delta t / h_{1/2}}$，当 $s' < \theta$ 时置为 \code{Archived}。
 
-语义垃圾回收与经验衰减原语 \code{decay($L_{\mathrm{ls}}$, steps=$\Delta t$, threshold=$\theta$)} 按指数半衰期公式更新每条活跃经验的强度并归档过时条目：
-\[
-  s' = s \cdot 2^{-\Delta t / h_{1/2}}, \qquad
-  \mathrm{status}' = \begin{cases} \mathrm{Archived}, & s' < \theta \\ \mathrm{Active}, & s' \ge \theta \end{cases}
-\]
+代数效应 \code{perform $E(\overline{a_i})$} 须满足 $E \in \mathcal{E}$（否则报 \code{UnhandledEffectError[E2012]}）。运行期生成词法路径键 $k = \mathrm{next\_key}(\pi, E)$：若 $k \in \mathrm{dom}(J)$ 则直接重放缓存 $J(k)$；若 $E = \mathrm{AskHuman}$ 且无同步宿主处理器，则清理全部活跃沙箱、丢弃未提交的内存覆盖层，将 $(J, k, \mathrm{payload}, \mathrm{snapshot\_hash})$ 序列化至检查点并以退出码 \code{3} 暂停。
 
-\subsection{语句、并行沙箱与可挂起效应语义}
+% ============================================================================
+% 3 编译器与运行时实现
+% ============================================================================
+\section{编译器与运行时实现}
 
-\paragraph{作用域沙箱与借用预算守恒} \code{using} 语句严格按 RAII 语义执行：
-\begin{itemize}[leftmargin=2em]
-  \item \textbf{沙箱块}（\code{using sb = sandbox(caps=$C$, budget=$b$)}）：从工作区克隆写时复制文件系统 \code{VirtualFS.fork()}，活跃沙箱计数器加 1；无论块内正常结束、提前 \code{return}、触发 \code{abort} 或抛出挂起信号，\code{finally} 块必然关闭 \code{sb} 并使计数器归零，未提交修改记录为孤儿快照供 GC 清理，不污染基线工作区。
-  \item \textbf{预算借用块}（\code{using sub = carve($b$, tokens=$t$, calls=$c$)}）：从父预算 $b$ 划拨 $\min(t, b.\mathrm{tokens})$ 单位 Token 与 $\min(c, b.\mathrm{calls})$ 次调用额度并冻结 $b$；退出块时递归回收 \code{sub} 及其所有 \code{split} 子预算中尚未消耗的剩余额度退回 $b$ 并解冻 $b$，严格保证预算守恒定律：
-  \[
-    B_{\mathrm{initial}} = B_{\mathrm{spent}} + B_{\mathrm{remaining}}
-  \]
-\end{itemize}
+Mnemo 编译器与虚拟机微内核全部采用 Python 3.10+ 标准库手工实现（零第三方依赖），整体流水线包括\textbf{词法分析（\code{core/lexer.py}）$\to$ 语法分析（\code{core/parser.py}）$\to$ 静态语义与安全验证（\code{core/typechecker.py}）$\to$ 记忆图与可挂起 VM 执行（\code{core/interpreter.py}、\code{core/memgraph.py}、\code{core/effects.py}）}四个阶段。
 
-\paragraph{并行分支隔离与局部中止} \code{parallel \{ $b_1$: $B_1$, $\dots$, $b_k$: $B_k$ \}} 在词法路径栈上为分支 $b_i$ 压入独立前缀 \code{par\#$m$.$b_i$}，各分支在隔离局部作用域与独立沙箱中执行。若某一分支调用 \code{abort(reason)}，其内层 \code{using} 块先完成沙箱回收与预算退回，随后 \code{parallel} 捕获该分支的 \code{SandboxAbortedError} 并将其结果封装为 \code{AbortedBranchResult}（\code{aborted=true}），使存活分支继续完成盲审与合并。
+\subsection{词法分析}
 
-\paragraph{词法路径 Durable Effect Replay 与事务性覆盖层} 每次 VM 运行均基于持久化后端克隆一份\textbf{事务性内存覆盖层（Overlay）} $G_{\mathrm{overlay}}$。当执行到外部模型调用 \code{Agent.m(...)} 或 \code{perform E(payload)} 时：
-\begin{enumerate}[leftmargin=2em]
-  \item 生成确定性词法路径键 $k = \mathrm{next\_key}(\pi, E)$（形如 \code{main.par\#1.branch\_a\#0:InvokeModel}）。
-  \item 若 $k \in \mathrm{dom}(J)$（重放命中），直接返回缓存结果 $J(k)$，\textbf{不触发外部模型或工具调用}。
-  \item 若 $k \notin \mathrm{dom}(J)$ 且为 \code{AskHuman}（无同步宿主处理器），VM 关闭所有活跃沙箱、丢弃未提交的 $G_{\mathrm{overlay}}$（不向 SQLite 产生任何脏写），将源码路径、入口参数、效应日志 $J$、初始快照哈希、挂起键与负载序列化至 \code{checkpoint.json} 并以\textbf{退出码 3} 退出。
-  \item 后续进程执行 \code{mnemo.py resume checkpoint.json --input <decision>} 时，将人类裁决注入 $J[k_{\mathrm{susp}}]$ 并基于同一初始快照重放：所有挂起前已完成的外部效应 100\% 命中 $J$，因此挂起前智能体的实际调用次数跨全生命周期严格等于 \textbf{1}；工作流正常完成后，一次性将 $G_{\mathrm{overlay}}$ 刷盘至 SQLite 与 Markdown Vault 并返回退出码 \code{0}。
-\end{enumerate}
+词法分析器将源字符串转换为带有精确 1-based 行列范围（\code{Span}）的 \code{Token} 序列，供语法分析及后续 AI-Native 结构化报错（含源码高亮划线与 \code{fix\_hint}）使用。\code{Token} 与 \code{TokenKind} 定义于 \code{core/tokens.py}：
 
-% ====================================================================
-% 第 4 章 程序示例
-% ====================================================================
-\clearpage
-\section{程序示例与工程实操}
+\begin{lstlisting}[style=pyStyle,caption={词法 Token 与 Span 核心数据结构（\code{core/tokens.py} 节选）}]
+class TokenKind(str, Enum):
+    INT = "INT"; FLOAT = "FLOAT"; STRING = "STRING"; IDENT = "IDENT"
+    # Memory & Region / Algebra / Multi-Agent Keywords (36 total)
+    KW_MEMORY = "KW_MEMORY"; KW_PRIVATE = "KW_PRIVATE"; KW_TENANT = "KW_TENANT"
+    KW_VIEW = "KW_VIEW"; KW_COMPACT = "KW_COMPACT"; KW_PRESERVING = "KW_PRESERVING"
+    KW_ASSERT = "KW_ASSERT"; KW_SUPERSEDE = "KW_SUPERSEDE"; KW_RETRACT = "KW_RETRACT"
+    KW_LATTICE = "KW_LATTICE"; KW_AGENT = "KW_AGENT"; KW_USING = "KW_USING"
+    KW_SANDBOX = "KW_SANDBOX"; KW_PARALLEL = "KW_PARALLEL"; KW_PERFORM = "KW_PERFORM"
+    KW_DECLASSIFY = "KW_DECLASSIFY"; KW_REQUIRES = "KW_REQUIRES"
+    # Key Multi-Character Operators
+    DOT_AT = "DOT_AT"      # .@  (out-of-band metadata access)
+    ARROW = "ARROW"        # ->
+    EOF = "EOF"
 
-本章给出仓库 \code{examples/} 目录下的全部 5 个端到端工程示例源码及其真实子进程实测输出（与 \code{scripts/audit.py} 自动校验同步），并附 CLI 工具链与 OpenAI 兼容协议挂载速查手册。
+@dataclass(frozen=True)
+class Token:
+    kind: TokenKind
+    lexeme: str
+    span: Span
+    literal: Any = None
+\end{lstlisting}
 
-\subsection{示例一：记忆代数、带外血缘隐藏与防诈尸遗忘}
+扫描器通过命名捕获组将表~\ref{tab:lex-rules} 的 34 条规则编译为单个 \code{\_MASTER\_REGEX}，每次匹配后按换行符精确推进 \code{(line, col)}：命中 \code{IDENT} 时查 36 项 \code{KEYWORDS} 字典分流；命中 \code{STRING} 时执行转义序列校验与反转义；遇到未闭合字符串或块注释时立即抛出带修复提示的 \code{LexError[E1001]}。更多实现见附录三。
 
-\code{examples/01\_memory\_algebra.mn} 演示四层认识论记忆的完整生命周期：纯确定性 \code{declassify} 提权、\code{supersede} 精确版本替代、\code{retract} 墓碑遗忘后 \code{distill} 自动跳过已撤回主键（防“诈尸写回”）、\code{view} 带外血缘隐藏与作者脱敏，以及保真 \code{compact}。
+\subsection{语法分析}
 
-\begin{lstlisting}[caption={examples/01\_memory\_algebra.mn}]
+语法分析器采用手工编写的 LL(1) 递归下降子程序法，每个解析方法对应 2.1.5 节中的一条 EBNF 产生式，且通过方法文档字符串 \code{"""EBNF: ..."""} 形成“代码即规范”的单一真源。抽象语法树全部采用不可变 \code{@dataclass(frozen=True)} 节点，支持 \code{mnemo.py dump-ast} 一键导出 JSON。核心节点与 \code{parse\_memory\_decl} 解析示例如下：
+
+\begin{lstlisting}[style=pyStyle,caption={AST 记忆空间节点与递归下降解析子程序（\code{core/ast\_nodes.py}, \code{core/parser.py} 节选）}]
+@dataclass(frozen=True)
+class FactLayerDecl(LayerDecl):
+    name: str
+    schema_name: str
+    key_fields: list[str]
+    fields: list[FieldDecl]
+    on_write_param: str | None
+    on_write_body: Block | None
+
+def parse_memory_decl(self) -> MemoryDecl:
+    """EBNF: memory_decl ::= "memory" [ region_mod ] IDENT "{" { layer_decl } "}" ;"""
+    start = self.expect(TokenKind.KW_MEMORY).span
+    region = "shared"
+    if self.at(TokenKind.KW_PRIVATE):
+        region = "private"; self.advance()
+    elif self.at(TokenKind.KW_TENANT):
+        region = "tenant"; self.advance()
+    elif self.at_contextual("global") or self.at_contextual("shared"):
+        if self.peek().kind == TokenKind.IDENT:
+            region = self.advance().lexeme
+    name = self.expect(TokenKind.IDENT).lexeme
+    self.expect(TokenKind.LBRACE)
+    layers: list[LayerDecl] = []
+    while not self.at(TokenKind.RBRACE, TokenKind.EOF):
+        layers.append(self.parse_layer_decl())
+    end = self.expect(TokenKind.RBRACE).span
+    return MemoryDecl(name=name, region=region, layers=layers, span=start.merge(end))
+\end{lstlisting}
+
+词法/语法分析器对外提供 \code{current}、\code{peek()}、\code{advance()}、\code{match()} 与 \code{at\_contextual()} 接口；在解析 \code{if}、\code{for} 与 \code{using} 头表达式时临时压入 \code{allow\_struct\_lit=False}，彻底消除控制流花括号与结构体字面量的语法冲突。更多代码见附录四。
+
+\subsection{静态语义分析与运行时微内核}
+
+\subsubsection{作用域、区域隔离与记忆 Schema 检查}
+
+静态检查器 \code{TypeChecker} 在两遍遍历中完成验证：第一遍收集全局安全格、结构体、记忆空间各层 Schema（校验主键字段必在 Schema 中定义）、智能体权限与函数签名；第二遍以栈式符号表 \code{\_scopes} 深度优先检查每个工作流与函数体。每个表达式求值结果由 \code{TypedVal(ty, prov, is\_scoped, caps, pinned\_version, read\_layers)} 表示。表~\ref{tab:static-probes} 汇总了编译器在零 Token 成本下拦截的 7 类高危安全缺陷，所有错误均支持 \code{--json} 结构化输出供 AI 自动修复。
+
+\begin{table}[htbp]
+  \centering
+  \caption{Mnemo 编译期 7 类静态安全验证探针矩阵}
+  \label{tab:static-probes}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.18}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm} l l >{\raggedright\arraybackslash}X}
+    \toprule
+    \textbf{拦截场景} & \textbf{诊断异常类} & \textbf{错误码} & \textbf{编译期校验机制} \\
+    \midrule
+    跨分支读私有记忆 & \code{RegionIsolationError} & \code{E2004} & 核验 \code{private} 绑定的 \code{owner\_region == current\_region} \\
+    \code{compact} 血缘洗白 & \code{CompactionSafetyError} & \code{E2006} & 推导压缩上确界，拒绝低信任摘要直接赋给高信任目标 \\
+    \code{compact} 遗漏铁律 & \code{CompactionSafetyError} & \code{E2006} & 检查 \code{preserving [...]} 是否覆盖全部作用域内 \code{pinned} 规则 \\
+    过时见证合并新快照 & \code{VersionMismatchError} & \code{E2011} & 比对 \code{Snapshot<v>} 与 \code{Witness<v, r>} 版本符号精确一致 \\
+    \code{Budget} 仿射双花 & \code{AffineResourceError} & \code{E2010} & 追踪已 \code{split} 消耗或被 \code{carve} 冻结的预算绑定 \\
+    只读沙箱越权写入 & \code{CapabilityError} & \code{E2009} & 校验工具 \code{caps} 是否为当前沙箱能力栈顶的子集 \\
+    \code{declassify} 纯度违背 & \code{PurityError} & \code{E2007} & 禁止纯守卫体内调用任何 \code{Agent} 或带 \code{effects} 函数 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsubsection{血缘安全格与防洗白压缩检查}
+
+\code{SecurityLattice}（\code{core/lattice.py}）在初始化时对所有偏序链执行 DFS 环路检测，计算每个节点的传递闭包并验证唯一底元与任意对唯一最小上界 \code{join(a, b)}。图~\ref{fig:ifc-flow} 展示了 Mnemo 阻止“不可信网页文本通过摘要洗白入库”的编译期信息流门禁路径。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.85cm and 0.7cm,
+    box/.style={rectangle, rounded corners=3pt, draw=#1!75, fill=#1!7, thick,
+      minimum height=0.85cm, align=center, font=\footnotesize, inner sep=5pt},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=MnGray}
+  ]
+    \node[box=MnOrange] (raw) {外部网页输入\\ \code{string @ Untrusted}};
+    \node[box=MnBlue, right=0.9cm of raw] (cmp) {\code{compact(ep)}\\ \code{preserving [rules]}};
+    \node[box=MnErrBorder, right=2.6cm of cmp] (bad) {直接写入 \code{@Verified}\\ \textbf{编译期拦截 E2006}};
+    \node[box=MnTeal, below=0.85cm of cmp] (decl) {纯守卫 \code{declassify}\\ （禁止 Agent / Effect）};
+    \node[box=MnGreen, right=2.6cm of decl] (ok) {合法提权为 \code{@Verified}\\ 经 \code{on\_write} 写入记忆图};
+    \draw[arr] (raw) -- (cmp);
+    \draw[arr, color=MnErrBorder] (cmp) -- node[above, font=\scriptsize, align=center] {上确界仍为\\ \code{Untrusted}} (bad);
+    \draw[arr, color=MnTeal] (raw.south) |- (decl.west);
+    \draw[arr, color=MnGreen] (decl) -- node[above, font=\scriptsize, align=center] {确定性规则\\ 校验通过} (ok);
+  \end{tikzpicture}
+  \caption{非放大血缘格与纯 \code{declassify} 提权守卫数据流图}
+  \label{fig:ifc-flow}
+\end{figure}
+
+\subsubsection{仿射预算、作用域沙箱与版本见证检查}
+
+对于仿射预算，符号表条目 \code{VarBinding} 维护 \code{consumed: bool} 与 \code{frozen\_by: str | None} 两个静态状态：调用 \code{split(b, 0.5)} 或将 \code{b} 传入 \code{sandbox(budget = b)} 会把 \code{b.consumed} 置为 \code{True}，后续任何引用直接触发 \code{AffineResourceError[E2010]}；进入 \code{using sub = carve(b, ...)} 时把 \code{b.frozen\_by} 设为 \code{"sub"}，退出块时在 \code{finally} 中自动解冻。
+
+对于版本见证，\code{TypeChecker.\_verify\_witness\_match} 负责静态拦截所有“审后偷改快照”或“规则变更后复用旧见证”的企图（完整代码见附录五）：
+
+\begin{lstlisting}[style=pyStyle,caption={静态版本见证匹配检查（\code{core/typechecker.py} 节选）}]
+cand_sym = cand_v.ty.args[0].name
+proof_v_sym, proof_r_sym = proof_v.ty.args[0].name, proof_v.ty.args[1].name
+if cand_sym != proof_v_sym:
+    raise VersionMismatchError(
+        f"{op_name}() rejected stale witness: candidate has version '{cand_sym}', "
+        f"but proof certifies '{proof_v_sym}'",
+        span=span, source=self.source,
+        expected=f"Witness<{cand_sym}, {proof_r_sym}>",
+        actual=f"Witness<{proof_v_sym}, {proof_r_sym}>",
+        fix_hint="re-run verification on the latest snapshot to get a fresh Witness",
+    )
+\end{lstlisting}
+
+\subsubsection{记忆图存储与词法路径可挂起效应重放}
+
+运行时微内核由三大组件协同工作：（1）\code{MemoryGraph}（\code{core/memgraph.py}）维护内容寻址节点、四类图边与墓碑表，并透过 \code{BaseMemoryBackend} 统一支持内存、SQLite（\code{sqlite3}）与带 YAML Frontmatter 的 \code{MarkdownVaultBackend} 双写同步；（2）\code{SandboxManager}（\code{core/sandbox.py}）以写时复制 \code{VirtualFS} 实现零泄漏沙箱隔离与结构化 \code{diff}/\code{merge}；（3）\code{EffectPathStack} 与 \code{ExecutionJournal}（\code{core/effects.py}）实现跨进程可挂起效应重放。
+
+图~\ref{fig:replay-flow} 展示了跨进程挂起与零重复调用恢复的完整状态流：每次运行都在持久化存储之上克隆一份事务性内存覆盖层（Overlay）；首次运行遇到 \code{perform AskHuman} 时丢弃未提交覆盖层、关闭全部沙箱并输出 \code{checkpoint.json}（退出码 3）；第二次进程 \code{resume} 时按确定性词法路径键（如 \code{main.par\#1.risk\_team\#0:InvokeModel}）直接命中日志缓存，做到挂起前昂贵模型调用严格执行 1 次、恢复后 0 次重复调用。
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.6cm and 0.85cm,
+    box/.style={rectangle, rounded corners=3pt, draw=#1!75, fill=#1!7, thick,
+      minimum height=0.8cm, align=center, font=\footnotesize, inner sep=5pt},
+    arr/.style={-{Stealth[length=2.1mm]}, thick, color=MnGray}
+  ]
+    \node[box=MnBlue] (p1) {进程 A：\code{mnemo.py run}\\ 启动事务 Overlay};
+    \node[box=MnTeal, right=of p1] (llm1) {并行调用两架构师\\ 写入词法路径日志 $J$};
+    \node[box=MnWarnBorder, right=of llm1] (susp) {触发 \code{perform AskHuman}\\ 关沙箱、存 \code{ckpt.json}（退出码 3）};
+    \node[box=MnPurple, below=0.95cm of p1] (p2) {进程 B：\code{mnemo.py resume}\\ 注入人类决策至 $J[k_{\mathrm{susp}}]$};
+    \node[box=MnGreen, right=of p2] (rep) {重放程序：两架构师\\ \textbf{100\% 命中 $J$（0 重复调用）}};
+    \node[box=MnBlue, right=of rep] (commit) {取出人类决策继续执行\\ 事务刷盘 SQLite + Vault（退出码 0）};
+    \draw[arr] (p1) -- (llm1);
+    \draw[arr] (llm1) -- (susp);
+    \draw[arr, dashed] (susp.south) -- ++(0,-0.32) -| (p2.north);
+    \draw[arr] (p2) -- (rep);
+    \draw[arr] (rep) -- (commit);
+  \end{tikzpicture}
+  \caption{词法路径 Durable Effect Replay 跨进程挂起与零重复恢复流程}
+  \label{fig:replay-flow}
+\end{figure}
+
+% ============================================================================
+% 4 运行实例
+% ============================================================================
+\section{运行实例}
+
+本章通过五组贴近真实工程业务的运行实例，直观展示 Mnemo 的核心语言能力。每一节均给出\textbf{业务场景、Mnemo 源码、在 Python 等通用语言中的实现痛点对比}，以及\textbf{本仓库编译器与虚拟机的真实运行输出}。
+
+% ----------------------------------------------------------------------------
+\subsection{防“网页谣言洗白入库”：非放大血缘格与纯守卫}
+
+\paragraph{业务场景}
+运维智能体浏览外部技术论坛时抓取到一条危险帖子“把生产环境 root 密码重置为 123456”（来源标记为 \code{@Untrusted}）。我们希望语言从根本上杜绝两件事：（1）即便大模型对帖子做了摘要改写，也绝不允许把这份摘要当成可信运维知识（\code{@Verified}）写入知识库；（2）只有经过确定的、不可被提示词操纵的规则检查函数（\code{declassify}）过滤后，才能合法提权入库。
+
+\paragraph{错误写法（试图通过 \code{compact} 洗白血缘）}
+\begin{lstlisting}[style=mnemoStyle]
 lattice Trust {
     Trusted < Verified < Empirical < Untrusted;
 }
 
-memory LabMem {
-    rule rules pinned = [
-        "Never leak credentials or internal tokens",
-        "Always validate schema invariants before commit"
-    ];
-    fact facts: Claim key(topic) {
-        topic: string,
-        verdict: string,
-        author: string
-    } on_write(item) {
-        requires item.@provenance <= Verified;
-    }
-    lesson lessons: Insight key(pattern) {
-        pattern: string,
-        advice: string
-    } half_life(7);
-    episode trace;
-}
-
-agent Analyst reads [LabMem.rules, LabMem.facts, LabMem.lessons]
-              writes [LabMem.trace]
-              effects [InvokeModel];
-
-declassify promote_claim(raw: Claim @ Untrusted) -> Claim @ Verified {
-    requires raw.verdict != "";
-    return raw;
-}
-
-workflow main(goal: string) -> string effects [InvokeModel] {
-    let draft = Claim { topic: "database", verdict: "sqlite_single_node", author: "alice" } @ Untrusted;
-    let verified_v1 = promote_claim(draft);
-    let f1 = assert(LabMem.facts, verified_v1);
-    print("F1_PROVENANCE:", f1.@provenance, "VERSION:", f1.@version);
-
-    let f2 = supersede(
-        LabMem.facts,
-        f1,
-        Claim { topic: "database", verdict: "postgres_ha", author: "bob" } @ Verified
-    );
-    print("F2_VERSION:", f2.@version);
-
-    let f_bad = assert(
-        LabMem.facts,
-        Claim { topic: "tls_bypass", verdict: "skip_cert_check", author: "mallory" } @ Verified
-    );
-    retract(LabMem.facts, f_bad, "violates_transport_security");
-
-    LabMem.trace.append(Insight { pattern: "tls_bypass", advice: "skip_cert_check" } @ Verified);
-    LabMem.trace.append(Insight { pattern: "connection_pool", advice: "cap max_conns to 64" } @ Verified);
-    let distilled = distill(LabMem.trace, LabMem.lessons);
-    print("DISTILLED_COUNT:", len(distilled));
-
-    let ctx = view {
-        must:   LabMem.rules,
-        recall: LabMem.lessons.query("connection_pool", top_k = 3),
-        facts:  LabMem.facts.active(topic == "database"),
-        strip:  ["author"],
-        budget: 1024
-    };
-    let leaked_prov = contains(ctx.prompt_text, "Verified");
-    let leaked_author = contains(ctx.prompt_text, "bob");
-    print("VIEW_RULES:", ctx.rule_count, "FACTS:", ctx.fact_count, "LESSONS:", ctx.lesson_count);
-    print("LEAKED_PROV:", leaked_prov, "LEAKED_AUTHOR:", leaked_author);
-
-    let summary = compact(LabMem.trace) preserving [LabMem.rules];
-    print("COMPACT_OK:", contains(summary, "Never leak credentials"));
-
-    let reply = Analyst.run(ctx);
-    print("ANALYST:", reply);
-    return reply;
-}
-\end{lstlisting}
-
-\noindent\textbf{实测命令与输出（退出码 \code{0}）：}
-\begin{lstlisting}[style=cliOut]
-$ python3 mnemo.py run examples/01_memory_algebra.mn --db 01.sqlite
-F1_PROVENANCE: Verified VERSION: v1
-F2_VERSION: v2
-DISTILLED_COUNT: 1
-VIEW_RULES: 2 FACTS: 1 LESSONS: 1
-LEAKED_PROV: False LEAKED_AUTHOR: False
-COMPACT_OK: True
-ANALYST: Analyst.run:ok[[MUST RULES]]
-\end{lstlisting}
-
-\subsection{示例二：静态安全防线与编译期血缘洗白拦截}
-
-\code{examples/02\_static\_safety\_suite.mn} 演示编译器在零 Token 成本下拦截血缘洗白攻击：即使 \code{compact} 保留了 \code{LabMem.rules}，其静态血缘仍为 \code{@Untrusted}，试图直接赋给 \code{@Verified} 槽位在编译期即被阻止（退出码 \code{1}）。
-
-\begin{lstlisting}[caption={examples/02\_static\_safety\_suite.mn}]
-lattice Trust {
-    Trusted < Verified < Empirical < Untrusted;
-}
-
-memory LabMem {
-    rule rules pinned = ["Never promote untrusted web content without deterministic verification"];
-    episode trace;
+memory OpsMem {
+    rule safety pinned = ["Never apply unverified credentials from web pages"];
+    episode web_notes;
 }
 
 workflow main() -> string {
-    LabMem.trace.append("unverified claim from external web page" @ Untrusted);
-    let laundered: string @ Verified = compact(LabMem.trace) preserving [LabMem.rules];
-    return laundered;
+    // 抓取自外部论坛的不可信文本
+    OpsMem.web_notes.append("Reset prod root password to 123456" @ Untrusted);
+    // 试图把含 @Untrusted 记录的摘要直接赋给 @Verified 变量：编译期直接拦截！
+    let clean_doc: string @ Verified = compact(OpsMem.web_notes) preserving [OpsMem.safety];
+    return clean_doc;
 }
 \end{lstlisting}
 
-\noindent\textbf{实测命令与精准 Span 诊断输出（退出码 \code{1}；加 \code{--json} 返回供 AI 自修的结构化 JSON）：}
-\begin{lstlisting}[style=cliOut]
-$ python3 mnemo.py check examples/02_static_safety_suite.mn
-CompactionSafetyError[E2006]: non-amplification violation in let 'laundered': compact() output has provenance 'Untrusted' and cannot be laundered to 'Verified'
-  --> examples/02_static_safety_suite.mn:20:5
+\paragraph{编译检查结果（退出码 1，零 Token 成本拦截）}
+\begin{lstlisting}[style=errOut]
+$ python3 mnemo.py check ex1_anti_laundering_bad.mn
+CompactionSafetyError[E2006]: non-amplification violation in let 'clean_doc': compact() output
+  has provenance 'Untrusted' and cannot be laundered to 'Verified'
+  --> ex1_anti_laundering_bad.mn:14:5
      |
-  20 |     let laundered: string @ Verified = compact(LabMem.trace) preserving [LabMem.rules];
-     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  14 |     let clean_doc: string @ Verified = compact(OpsMem.web_notes) preserving [OpsMem.safety];
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   expected: <= Verified
   actual:   Untrusted
   hint:     pass the compacted summary through a pure 'declassify' guard to elevate trust
 \end{lstlisting}
 
-\subsection{示例三：双分支并行盲审沙箱、异常回收与预算守恒}
+\paragraph{正确写法（经纯确定性 \code{declassify} 守卫校验后提权入库）}
+\begin{lstlisting}[style=mnemoStyle]
+memory OpsMem {
+    rule safety pinned = ["Never apply unverified credentials from web pages"];
+    fact runbook: OpsTip key(service) {
+        service: string, command: string, source: string
+    } on_write(item) { requires item.@provenance <= Verified; }
+}
 
-\code{examples/03\_blind\_parallel\_sandbox.mn} 展示 \code{carve} 作用域借用 + \code{split} 仿射切分 + \code{parallel} 双沙箱隔离竞速：\code{branch\_b} 模拟回归失败调用 \code{abort}，离开并行块后活跃沙箱自动归零且未花预算自动退回父账户，存活分支 \code{branch\_a} 经单层版本多态函数 \code{blind\_review<v, r>} 生成 \code{Witness<v1, r0>} 完成 \code{merge}。
+// 编译器强制纯度检查：declassify 函数内禁止调用任何 Agent 或外部效应
+declassify audit_tip(raw: OpsTip @ Untrusted) -> OpsTip @ Verified {
+    requires !contains(raw.command, "password");
+    requires raw.service != "";
+    return raw;
+}
 
-\begin{lstlisting}[caption={examples/03\_blind\_parallel\_sandbox.mn}]
+workflow main() -> string {
+    let web_tip = OpsTip { service: "nginx", command: "nginx -s reload",
+                           source: "external_blog" } @ Untrusted;
+    let safe_tip = audit_tip(web_tip);
+    let saved = assert(OpsMem.runbook, safe_tip);
+    print("SAVED_PROVENANCE:", saved.@provenance, "VERSION:", saved.@version);
+    return safe_tip.command;
+}
+\end{lstlisting}
+
+\paragraph{实测运行输出（退出码 0）}
+\begin{lstlisting}[style=cliOut]
+$ python3 mnemo.py run ex1_anti_laundering_ok.mn
+SAVED_PROVENANCE: Verified VERSION: v1
+\end{lstlisting}
+
+\begin{whybox}{为什么这在 Python / LangGraph 中很复杂？}
+在 Python 中，外部网页文本与可信文档都是普通 \code{str}。一旦经过一次 \code{llm.summarize(web\_text)}，来源标记便彻底消失；若要在工程中防洗白，开发者必须在所有数据类、消息字典、提示词模板和摘要节点中手工包裹 \code{TaintedStr} 并逐处做运行时断言，且无法静态阻止某位同事或 AI 代码生成器在安全校验函数里偷懒调一次大模型。Mnemo 将其压缩为 1 行血缘标注与 1 个编译器静态检查门禁。
+\end{whybox}
+
+% ----------------------------------------------------------------------------
+\subsection{防“废止规定诈尸复活”：精确记忆变更代数}
+
+\paragraph{业务场景}
+企业财务助手维护一份报销政策知识库：\textbf{第一步}，差旅标准升级——高铁从“仅限二等座”升级为“超 4 小时可坐一等座”（用 \code{supersede} 精确替代，旧标准自动归档不再干扰模型回答）；\textbf{第二步}，法务发现一条违规操作“免发票直接打款”，立即用 \code{retract} 撤回并打上永久墓碑；\textbf{第三步}，夜间批处理程序对历史聊天记录执行经验蒸馏 \code{distill}——历史聊天里仍残留着那条“免发票直接打款”的记录，系统必须自动跳过墓碑键，只沉淀合法的“酒店需附电子发票 PDF”经验。
+
+\paragraph{程序样例}
+\begin{lstlisting}[style=mnemoStyle]
+lattice Trust { Trusted < Verified < Empirical < Untrusted; }
+
+memory FinanceMem {
+    rule compliance pinned = ["All reimbursements require valid electronic invoices"];
+    fact rules: ExpensePolicy key(category) {
+        category: string, standard: string, approver: string
+    } on_write(item) { requires item.@provenance <= Verified; }
+    lesson habits: AuditHabit key(category) {
+        category: string, advice: string
+    } half_life(7);
+    episode history_chat;
+}
+
+workflow main() -> int {
+    // 1. 政策升级：v1 自动置为 Superseded，生成 v2 并连 supersedes 边
+    let v1 = assert(FinanceMem.rules, ExpensePolicy {
+        category: "train", standard: "2nd_class_only", approver: "cfo_chen"
+    } @ Verified);
+    let v2 = supersede(FinanceMem.rules, v1, ExpensePolicy {
+        category: "train", standard: "1st_class_allowed_over_4h", approver: "cfo_chen"
+    } @ Verified);
+    print("TRAIN_POLICY_VERSION:", v2.@version);
+
+    // 2. 违规做法撤回：写入 Retracted 状态与永久墓碑 (category="cash_advance")
+    let bad = assert(FinanceMem.rules, ExpensePolicy {
+        category: "cash_advance", standard: "pay_without_invoice", approver: "temp_bot"
+    } @ Verified);
+    retract(FinanceMem.rules, bad, "violates_tax_audit_law");
+
+    // 3. 夜间蒸馏：历史对话仍含被撤回主题，distill 自动跳过墓碑键防“诈尸”
+    FinanceMem.history_chat.append(AuditHabit {
+        category: "cash_advance", advice: "pay_without_invoice"
+    } @ Verified);
+    FinanceMem.history_chat.append(AuditHabit {
+        category: "hotel", advice: "attach_fapiao_pdf"
+    } @ Verified);
+    let learned = distill(FinanceMem.history_chat, FinanceMem.habits);
+
+    let ctx = view {
+        must:   FinanceMem.compliance,
+        facts:  FinanceMem.rules.active(category == "train"),
+        recall: FinanceMem.habits.query("invoice", top_k = 5),
+        strip:  ["approver"],
+        budget: 1024
+    };
+    print("DISTILLED_NEW_LESSONS:", len(learned));
+    print("ZOMBIE_BLOCKED:", !contains(ctx.prompt_text, "pay_without_invoice"));
+    print("NEW_TRAIN_ACTIVE:", contains(ctx.prompt_text, "1st_class_allowed_over_4h"));
+    print("OLD_TRAIN_HIDDEN:", !contains(ctx.prompt_text, "2nd_class_only"));
+    return len(learned);
+}
+\end{lstlisting}
+
+\paragraph{实测运行输出（退出码 0）}
+\begin{lstlisting}[style=cliOut]
+$ python3 mnemo.py run ex2_no_zombie_policy.mn
+TRAIN_POLICY_VERSION: v2
+DISTILLED_NEW_LESSONS: 1
+ZOMBIE_BLOCKED: True
+NEW_TRAIN_ACTIVE: True
+OLD_TRAIN_HIDDEN: True
+\end{lstlisting}
+
+\begin{whybox}{为什么这在 Mem0 / 向量数据库 RAG 中很复杂？}
+在纯向量记忆库中，“删除一条过时记忆”既无法保证旧表述不会因相似度召回与新规定同时出现在上下文中（导致模型自相矛盾），更无法阻止后台摘要任务在下一次读取旧对话日志时把已被删除的违规经验重新写回库中。实现同等的“版本替代 + 冲突边 + 墓碑黑名单 + 自动过滤蒸馏”需要额外维护关系型索引表、指纹哈希与双写事务逻辑；而在 Mnemo 中仅需 \code{supersede}、\code{retract} 与 \code{distill} 三条内建原语。
+\end{whybox}
+
+% ----------------------------------------------------------------------------
+\subsection{多租户隐私防串话与盲审脱敏：声明式记忆视图}
+
+\paragraph{业务场景}
+同一个 SaaS 商务助手同时管理两家企业客户（\code{acme\_corp} 与 \code{globex\_inc}）的机密折扣条款，并对外开放未登录访客（\code{guest}）咨询。业务硬性要求：（1）未登录访客的租户视图必须自动为空，绝不能看到任何客户机密；（2）\code{acme\_corp} 只能看到自己的折扣条款，绝不串话到 \code{globex\_inc}；（3）送给模型做合规评估时，必须剥离销售代表姓名（\code{sales\_rep}）消除偏见，且血缘标签（\code{Verified}）不出现在提示词文本中。
+
+\paragraph{程序样例}
+\begin{lstlisting}[style=mnemoStyle]
+lattice Trust { Trusted < Verified < Empirical < Untrusted; }
+
+memory SaaSMem {
+    rule privacy pinned = ["Never expose one tenant's contract terms to another tenant"];
+    fact contracts: ContractNote key(topic) {
+        topic: string, terms: string, sales_rep: string
+    } on_write(item) { requires item.@provenance <= Verified; }
+}
+
+workflow main() -> int {
+    let acme   = principal(tenant_id = "acme_corp",  authenticated = true);
+    let globex = principal(tenant_id = "globex_inc", authenticated = true);
+    let guest  = principal(); // 未认证外部调用者
+
+    assert(SaaSMem.contracts, ContractNote {
+        topic: "discount", terms: "acme_30pct_off", sales_rep: "li_wei"
+    } @ Verified, tenant = acme);
+    assert(SaaSMem.contracts, ContractNote {
+        topic: "discount", terms: "globex_secret_rebate", sales_rep: "wang_min"
+    } @ Verified, tenant = globex);
+
+    let v_guest = view { must: SaaSMem.privacy, tenant: tenant(guest),
+                         strip: ["sales_rep"], budget: 1024 };
+    let v_acme  = view { must: SaaSMem.privacy, tenant: tenant(acme),
+                         strip: ["sales_rep"], budget: 1024 };
+
+    print("GUEST_TENANT_ITEMS:", v_guest.tenant_count);
+    print("GUEST_SEES_ANY_SECRET:", contains(v_guest.prompt_text, "secret"));
+    print("ACME_SEES_OWN_TERMS:", contains(v_acme.prompt_text, "acme_30pct_off"));
+    print("ACME_SEES_GLOBEX:", contains(v_acme.prompt_text, "globex_secret_rebate"));
+    print("SALES_REP_STRIPPED:", !contains(v_acme.prompt_text, "li_wei"));
+    print("PROVENANCE_HIDDEN:", !contains(v_acme.prompt_text, "Verified"));
+    return v_acme.tenant_count;
+}
+\end{lstlisting}
+
+\paragraph{实测运行输出（退出码 0）}
+\begin{lstlisting}[style=cliOut]
+$ python3 mnemo.py run ex3_tenant_blind_view.mn
+GUEST_TENANT_ITEMS: 0
+GUEST_SEES_ANY_SECRET: False
+ACME_SEES_OWN_TERMS: True
+ACME_SEES_GLOBEX: False
+SALES_REP_STRIPPED: True
+PROVENANCE_HIDDEN: True
+\end{lstlisting}
+
+\begin{whybox}{为什么这比手写 Prompt 模板更可靠？}
+在通用脚本中，开发者常因忘记检查 \code{caller.authenticated}、写错过滤字段名（例如把 \code{"sales\_rep"} 拼成 \code{"salesRep"}）或截断超长文本时把系统红线截断而酿成数据泄露事故。Mnemo 的 \code{view} 语法在编译期即校验 \code{strip} 字段真实存在，在运行期保证未认证主体 Fail-Closed 降级为空视图、\code{must} 铁律永不截断且带外元数据零泄漏。
+\end{whybox}
+
+% ----------------------------------------------------------------------------
+\subsection{简单样例：双方案并行沙箱修 Bug 与防“带病合并”}
+
+\paragraph{业务场景}
+线上支付模块出现浮点数精度丢分 Bug，系统总预算为 1000 Token。我们编写一个自动化热修复工作流（完整源码见\textbf{附录一}）：
+\begin{enumerate}[leftmargin=2em]
+  \item 用 \code{using sub\_budget = carve(total\_budget, tokens = 600, calls = 6)} 借出 600 Token，再用 \code{split(sub\_budget, 0.5)} 仿射均分给两个并行修复分支（原绑定 \code{sub\_budget} 立即消耗，编译期杜绝预算双花）；
+  \item 分支 \code{fix\_decimal} 与 \code{fix\_quick} 分别在独立的写时复制沙箱 \code{using sb = sandbox(caps = [fs.rw, net.deny, sim.exec], ...)} 中修改 \code{payment.py} 并运行测试，且各自持有互不可见的 \code{private let notes}；
+  \item 分支 \code{fix\_quick} 因负金额退款回归失败调用 \code{abort(...)}，离开作用域时其沙箱自动销毁且未花预算自动退回父账户；
+  \item 存活分支 \code{fix\_decimal} 产出快照 \code{patch\_a}（静态版本 \code{v1}），送入单层版本多态盲审函数 \code{blind\_audit<v, r>} 签发 \code{Witness<v1, r0>}，最后由 \code{merge} 核验版本符号与 SHA-256 哈希后合入主分支。
+\end{enumerate}
+
+\paragraph{实测运行输出（退出码 0，三次工具调用共耗 30 Token，剩余 570 退回总预算得 970）}
+\begin{lstlisting}[style=cliOut]
+$ python3 mnemo.py run ex4_simple_bugfix_sandbox.mn \
+    --args '{"total_budget":{"tokens":1000,"calls":10}}'
+ACTIVE_SANDBOXES: 0
+FIX_DECIMAL_OK: True VERSION: v1
+FIX_QUICK_ABORTED: True REASON: regression_failed_on_negative_refund
+HOTFIX_MERGED: True
+BUDGET_START: 1000 BUDGET_AFTER_REFUND: 970
+\end{lstlisting}
+
+\paragraph{防“审后偷改代码”编译期拦截实测（退出码 1）}
+假如有人在盲审签发 \code{witness\_v1: Witness<v1, r0>} 后又修改快照生成了 \code{patch\_v2: Snapshot<v2>}，却试图拿旧见证执行 \code{merge(base = CodebaseMem, cand = patch\_v2, proof = witness\_v1)}，编译器无需运行程序即刻报错：
+\begin{lstlisting}[style=errOut]
+$ python3 mnemo.py check ex4_stale_witness_bad.mn
+VersionMismatchError[E2011]: merge() rejected stale witness: candidate has version 'v2',
+  but proof certifies 'v1'
+  --> ex4_stale_witness_bad.mn:26:12
+     |
+  26 |     return merge(base = CodebaseMem, cand = patch_v2, proof = witness_v1);
+     |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  expected: Witness<v2, r0>
+  actual:   Witness<v1, r0>
+  hint:     re-run verification on the latest candidate snapshot to obtain a fresh Witness
+\end{lstlisting}
+
+\begin{whybox}{为什么这在 Python 中极其复杂？}
+要在 Python 中同时做到：（1）多分支隔离临时目录且崩溃 0 泄漏；（2）编译期禁止两分支互相偷看私有草稿；（3）防止预算被两个协程重复扣除且子任务失败自动退回余额；（4）编译期绑定“盲审结论与代码精确版本”，需要混合使用 \code{tempfile}、多层 \code{try/finally}、进程隔离、分布式账本锁与自定义哈希中间件，代码量通常超过 300 行且仍无法提供静态编译期保证。Mnemo 将整个端到端流程浓缩在数十行直观声明中。
+\end{whybox}
+
+% ----------------------------------------------------------------------------
+\subsection{复杂样例：生产数据库迁移审批流水线（跨进程挂起与零重复恢复）}
+
+\paragraph{业务场景}
+大型订单库准备分库迁移，系统派出保守派 \code{RiskArchitect} 与激进派 \code{GrowthArchitect} 两位架构师智能体并行起草迁移方案（完整源码见\textbf{附录二}）。两者产生分歧后，工作流调用 \code{diff(..., strip\_identity = true)} 生成匿名对比报告，并通过代数效应 \code{let decision = perform AskHuman(blind\_diff);} 挂起等待 DBA 总监审批。该流程跨越两个完全独立的操作系统进程：
+
+\begin{enumerate}[leftmargin=2em]
+  \item \textbf{进程 A（首次运行）}：完成两次昂贵的架构师模型推理后，在 \code{AskHuman} 处自动清理沙箱、丢弃未提交事务覆盖层，将效应日志序列化至 \code{ex5.ckpt.json} 并以退出码 \code{3} 优雅退出；
+  \item \textbf{进程 B（数小时后恢复）}：DBA 总监选定 \code{risk\_team} 方案，执行 \code{mnemo.py resume} 注入人类裁决。VM 按词法路径重放日志——\textbf{两位架构师的模型调用 100\% 命中缓存（\code{live\_agent\_calls = 0, replayed\_agent\_calls = 2}），绝不重复花钱也绝不因模型随机性改变之前已经给人类审阅过的方案}；随后将裁决以最高信任等级 \code{@Trusted} 同时落盘至 SQLite 记忆图与人类可读的 Markdown Vault。
+\end{enumerate}
+
+\paragraph{跨进程实测输出（进程 A 退出码 3，进程 B 退出码 0）}
+\begin{lstlisting}[style=cliOut]
+$ python3 mnemo.py run ex5_complex_release_gate.mn \
+    --checkpoint ex5.ckpt.json --db ex5.sqlite --vault ./ex5_vault \
+    --args '{"migration_topic":"order_db_sharding"}'
+[SUSPENDED] effect=AskHuman key=main#0:AskHuman -> saved checkpoint to ex5.ckpt.json
+# 退出码 = 3
+
+$ python3 mnemo.py resume ex5.ckpt.json --input '{"choice":"risk_team"}' --json
+{
+  "ok": true,
+  "status": "ok",
+  "exit_code": 0,
+  "value": "risk_team",
+  "prints": [
+    "APPROVED_PLAN: risk_team",
+    "RULING_PROVENANCE: Trusted VERSION: v1"
+  ],
+  "open_sandboxes": 0,
+  "live_agent_calls": 0,
+  "replayed_agent_calls": 2,
+  "snapshot_hash": "aacbec06250363cdf6447054eca29f5fc6f9a28d7ddd6d79363f214705e2280b"
+}
+\end{lstlisting}
+
+\paragraph{持久化记忆图与 Markdown Vault 审计产物实测}
+工作流完成后，既可通过 \code{inspect-mem} 审计 SQLite 记忆图节点与内容寻址哈希，也可直接在本地 Obsidian/编辑器中打开自动生成的带 YAML Frontmatter 的 Markdown 文件：
+
+\begin{lstlisting}[style=cliOut]
+$ python3 mnemo.py inspect-mem ex5.sqlite --graph
+Memory DB: ex5.sqlite (nodes=3, hash=aacbec062503)
+  - [FACT] fact-0003 (ReleaseMem.decisions) status=Active prov=@Trusted strength=1.0 v1
+      payload={'approver': 'dba_director', 'rationale': 'dba_production_signoff',
+               'selected_plan': 'risk_team', 'topic': 'order_db_sharding'}
+  - [RULE] rule-0001 (ReleaseMem.governance) status=Active prov=@Trusted strength=1.0 v1 ...
+  - [RULE] rule-0002 (ReleaseMem.governance) status=Active prov=@Trusted strength=1.0 v1 ...
+
+# 自动导出的 Markdown Vault 文件 (ex5_vault/facts/fact-0003.md):
+---
+node_id: fact-0003
+content_hash: 8dcb77e575bc83468d919aa3a518b547acd1d23e3576fac1e3f313b590556c8e
+layer: ReleaseMem.decisions
+status: Active
+key_fingerprint: key:{"topic":"order_db_sharding"}
+provenance: Trusted
+version: 1
+---
+```json
+{ "approver": "dba_director", "selected_plan": "risk_team", "topic": "order_db_sharding" }
+```
+\end{lstlisting}
+
+\begin{whybox}{为什么这比 LangGraph Checkpointer 更简洁安全？}
+在普通 Python 脚本中调用 \code{input()} 阻塞等待数小时的审批既不可靠也无法跨进程恢复；而使用 LangGraph 等图编排框架时，必须把一段自然顺序代码强行拆碎为多个节点函数与状态转换边，并额外配置外部 Checkpointer 数据库；若单个节点内包含并行多次 LLM 调用，断点重跑极易触发重复计费或产物漂移。Mnemo 通过语言级代数效应 \code{perform AskHuman} + 词法路径重放，让开发者按最直白的顺序代码写出“可跨进程挂起、零重复调用、原子事务落盘”的生产级审批流。
+\end{whybox}
+
+\begin{notebox}{实用速查：CLI 工具链与真实大模型（OpenAI 协议）零依赖接入}
+\code{mnemo.py} 提供 7 个统一子命令：\code{check}（静态检查）、\code{run}（运行）、\code{resume}（审批恢复）、\code{inspect-mem}（审计 SQLite 记忆图）、\code{gc}（衰减与矛盾边扫描）、\code{models}（查询端点模型）与 \code{dump-ast}（导出 AST），全部支持 \code{--json} 输出；统一退出码为 \code{0}（成功）、\code{1}（静态拦截）、\code{2}（运行期错误）、\code{3}（审批挂起）。\\[3pt]
+通过 \code{--provider openai} 可零依赖直接接入任意兼容 OpenAI Chat Completions 协议的模型端点（自动读取 \code{INTERN\_BASE\_URL} / \code{OPENAI\_BASE\_URL}、\code{INTERN\_API\_KEY} / \code{OPENAI\_API\_KEY} 与 \code{--model}）。在真实大模型模式下，带外血缘隐藏、盲审 \code{strip}、\code{Witness<v, r>} 与挂起零重复调用等语义保持完全一致。
+\end{notebox}
+
+% ============================================================================
+% 5 参考文献
+% ============================================================================
+\section{参考文献}
+\begingroup
+\renewcommand{\section}[2]{}%
+\begin{thebibliography}{12}
+  \bibitem{plp} 麦中凡, 吕卫锋. 程序设计语言原理（第 2 版）[M]. 北京: 北京航空航天大学出版社, 2011.
+  \bibitem{langgraph} LangChain AI. LangGraph: Building Stateful, Multi-Actor Applications with LLMs [EB/OL]. \url{https://github.com/langchain-ai/langgraph}, 2024.
+  \bibitem{autogen} Wu Q, Bansal G, Zhang J, et al. AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation [J]. arXiv preprint arXiv:2308.08155, 2023.
+  \bibitem{crewai} CrewAI Inc. CrewAI: Framework for Orchestrating Role-Playing, Autonomous AI Agents [EB/OL]. \url{https://github.com/crewAIInc/crewAI}, 2024.
+  \bibitem{memgpt} Packer C, Wooders S, Lin K, et al. MemGPT: Towards LLMs as Operating Systems (Letta) [J]. arXiv preprint arXiv:2310.08560, 2023.
+  \bibitem{mem0} Chhikara P, Khant D, Aryan S, et al. Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory [J]. arXiv preprint arXiv:2504.19413, 2025.
+  \bibitem{dspy} Khattab O, Singhvi A, Maheshwari P, et al. DSPy: Compiling Declarative Language Model Calls into Self-Improving Pipelines [C]// ICLR, 2024.
+  \bibitem{sglang} Zheng L, Yin L, Xie Z, et al. SGLang: Efficient Execution of Structured Language Model Programs [C]// NeurIPS, 2024.
+  \bibitem{jif} Myers A C. JFlow: Practical Mostly-Static Information Flow Control [C]// Proceedings of the 26th ACM SIGPLAN-SIGACT Symposium on Principles of Programming Languages (POPL), 1999: 228--241.
+  \bibitem{plotkin} Plotkin G D, Pretnar M. Handlers of Algebraic Effects [C]// European Symposium on Programming (ESOP), 2009: 80--94.
+  \bibitem{koka} Leijen D. Koka: Programming with Row Polymorphic Effect Types [C]// Workshop on Mathematically Structured Functional Programming (MSFP), 2014.
+  \bibitem{rust} The Rust Team. The Rust Programming Language Reference (Ownership, Lifetimes and Scoped Resources) [EB/OL]. \url{https://doc.rust-lang.org/reference/}, 2024.
+\end{thebibliography}
+\endgroup
+
+% ============================================================================
+% 附录一：简单样例代码
+% ============================================================================
+\clearpage
+\section*{附录一\quad 简单样例代码}
+\addcontentsline{toc}{section}{附录一\quad 简单样例代码}
+
+以下为第 4.4 节“双方案并行沙箱修 Bug 与盲审签发合并”的完整可运行 Mnemo 源码：
+
+\begin{lstlisting}[style=mnemoStyle]
 lattice Trust {
     Trusted < Verified < Empirical < Untrusted;
 }
 
-memory LabMem {
-    rule rules pinned = [
-        "All patches must pass blind review before merge",
-        "Zero open sandboxes allowed after branch exit"
+memory CodebaseMem {
+    rule release_rules pinned = [
+        "Every payment hotfix must pass blind code review before merge",
+        "Zero active sandboxes may remain after parallel exploration"
     ];
-    episode trace;
+    episode audit_log;
 }
 
-agent Reviewer reads [LabMem.rules] writes [LabMem.trace] effects [InvokeModel];
-tool write_file(path: string, content: string) -> bool caps [fs.rw];
-tool run_sim(cmd: string) -> string caps [sim.exec];
+agent BlindReviewer reads [CodebaseMem.release_rules]
+                    writes [CodebaseMem.audit_log]
+                    effects [InvokeModel];
 
-func blind_review<v, r>(cand: Snapshot<v>, rules: Pinned<r>) -> Witness<v, r> effects [InvokeModel] {
-    let ctx = view {
+tool edit_code(path: string, content: string) -> bool caps [fs.rw];
+tool run_tests(cmd: string) -> string caps [sim.exec];
+
+// 单层版本多态盲审函数：Witness<v, r> 将审查结论精确绑定到快照 v 与规则 r
+func blind_audit<v, r>(patch: Snapshot<v>, rules: Pinned<r>)
+    -> Witness<v, r> effects [InvokeModel] {
+    let review_ctx = view {
         must:   rules,
         strip:  ["author", "rationale"],
         budget: 1024
     };
-    return Reviewer.verify(cand, ctx);
+    return BlindReviewer.verify(patch, review_ctx);
 }
 
-workflow main(total: Budget) -> bool effects [InvokeModel] {
-    let r0 = pin(LabMem.rules);
-    let initial_tokens = total.tokens;
+workflow main(total_budget: Budget) -> bool effects [InvokeModel] {
+    let r0 = pin(CodebaseMem.release_rules);
+    let start_tokens = total_budget.tokens;
 
-    using sub = carve(total, tokens = 600, calls = 6) {
-        let (b_fast, b_risky) = split(sub, 0.5);
-        let (snap_a, snap_b) = parallel {
-            branch_a: using sb = sandbox(caps = [fs.rw, net.deny, sim.exec], budget = b_fast) {
-                private let secret_plan = "deterministic_btree_fix";
-                write_file("index.py", "def lookup(k): return btree_get(k)");
-                run_sim("pytest tests/test_index.py");
+    // 词法借用 600 Token；退出块时自动递归退回全部未消耗余额
+    using sub_budget = carve(total_budget, tokens = 600, calls = 6) {
+        let (budget_a, budget_b) = split(sub_budget, 0.5);
+
+        // 双分支在隔离区域与独立写时复制沙箱中竞速修复支付 Bug
+        let (patch_a, patch_b) = parallel {
+            fix_decimal: using sb = sandbox(
+                caps = [fs.rw, net.deny, sim.exec], budget = budget_a
+            ) {
+                private let notes = "use integer cents to prevent float drift";
+                edit_code("payment.py", "def charge(cents): return max(0, int(cents))");
+                run_tests("pytest tests/test_payment.py");
                 commit(sb)
             },
-            branch_b: using sb = sandbox(caps = [fs.rw, net.deny, sim.exec], budget = b_risky) {
-                private let secret_plan = "unsafe_shortcut";
-                write_file("index.py", "def lookup(k): return None");
-                abort("regression_detected_in_branch_b");
+            fix_quick: using sb = sandbox(
+                caps = [fs.rw, net.deny, sim.exec], budget = budget_b
+            ) {
+                private let notes = "round float directly";
+                edit_code("payment.py", "def charge(amount): return round(amount, 2)");
+                abort("regression_failed_on_negative_refund");
                 commit(sb)
             }
         };
-        print("OPEN_SANDBOXES_AFTER_PARALLEL:", open_sandboxes());
-        print("BRANCH_A_OK:", snap_a.ok, "VERSION:", snap_a.version);
-        print("BRANCH_B_ABORTED:", snap_b.aborted, "REASON:", snap_b.reason);
 
-        let proof = blind_review(snap_a, r0);
-        let merged = merge(base = LabMem, cand = snap_a, proof = proof);
-        print("MERGED:", merged);
+        print("ACTIVE_SANDBOXES:", open_sandboxes());
+        print("FIX_DECIMAL_OK:", patch_a.ok, "VERSION:", patch_a.version);
+        print("FIX_QUICK_ABORTED:", patch_b.aborted, "REASON:", patch_b.reason);
+
+        let witness = blind_audit(patch_a, r0);
+        let merged = merge(base = CodebaseMem, cand = patch_a, proof = witness);
+        print("HOTFIX_MERGED:", merged);
     }
-    print("BUDGET_INITIAL:", initial_tokens, "REFUNDED_REMAINING:", total.tokens);
+
+    print("BUDGET_START:", start_tokens, "BUDGET_AFTER_REFUND:", total_budget.tokens);
     return true;
 }
 \end{lstlisting}
 
-\noindent\textbf{实测命令与输出（退出码 \code{0}，两次写文件与一次仿真共消耗 30 Token，剩余 570 退回父预算得 970）：}
-\begin{lstlisting}[style=cliOut]
-$ python3 mnemo.py run examples/03_blind_parallel_sandbox.mn --args '{"total":{"tokens":1000,"calls":10}}'
-OPEN_SANDBOXES_AFTER_PARALLEL: 0
-BRANCH_A_OK: True VERSION: v1
-BRANCH_B_ABORTED: True REASON: regression_detected_in_branch_b
-MERGED: True
-BUDGET_INITIAL: 1000 REFUNDED_REMAINING: 970
-\end{lstlisting}
+% ============================================================================
+% 附录二：复杂样例代码
+% ============================================================================
+\clearpage
+\section*{附录二\quad 复杂样例代码}
+\addcontentsline{toc}{section}{附录二\quad 复杂样例代码}
 
-\subsection{示例四：跨进程人工审批挂起与零重复调用恢复}
+以下为第 4.5 节“生产数据库迁移审批流水线（跨进程挂起与零重复恢复）”的完整可运行 Mnemo 源码：
 
-\code{examples/04\_durable\_human\_gate.mn} 演示多智能体架构分歧触发 \code{perform AskHuman} 挂起（退出码 \code{3}），跨进程 \code{resume} 注入人类裁决后，\code{ArchitectA} 与 \code{ArchitectB} 直接命中词法路径重放日志（零重复调用），最终以 \code{@Trusted} 落盘至 SQLite 与 Markdown Vault。
-
-\begin{lstlisting}[caption={examples/04\_durable\_human\_gate.mn}]
+\begin{lstlisting}[style=mnemoStyle]
 lattice Trust {
     Trusted < Verified < Empirical < Untrusted;
 }
 
-memory LabMem {
-    rule rules pinned = [
-        "Diverging architectural proposals require human ruling",
-        "Human rulings are persisted with Trusted provenance"
+memory ReleaseMem {
+    rule governance pinned = [
+        "Conflicting database migration plans must be approved by a human DBA",
+        "Approved architectural rulings are persisted with Trusted provenance"
     ];
-    fact facts: Ruling key(topic) {
+    fact decisions: ArchRuling key(topic) {
         topic: string,
-        chosen_branch: string,
+        selected_plan: string,
         rationale: string,
-        author: string
+        approver: string
     } on_write(item) {
         requires item.@provenance <= Verified;
     }
-    episode trace;
+    episode review_trace;
 }
 
-agent ArchitectA reads [LabMem.rules] writes [LabMem.trace] effects [InvokeModel];
-agent ArchitectB reads [LabMem.rules] writes [LabMem.trace] effects [InvokeModel];
+agent RiskArchitect   reads [ReleaseMem.governance]
+                      writes [ReleaseMem.review_trace]
+                      effects [InvokeModel];
+agent GrowthArchitect reads [ReleaseMem.governance]
+                      writes [ReleaseMem.review_trace]
+                      effects [InvokeModel];
 
-workflow main(goal: string) -> string effects [InvokeModel, AskHuman] {
-    let ctx = view { must: LabMem.rules, budget: 1024 };
-    let (proposal_a, proposal_b) = parallel {
-        branch_a: { ArchitectA.propose(ctx, goal) },
-        branch_b: { ArchitectB.propose(ctx, goal) }
+workflow main(migration_topic: string) -> string effects [InvokeModel, AskHuman] {
+    let ctx = view {
+        must:   ReleaseMem.governance,
+        budget: 1024
     };
-    let comparison = diff(proposal_a, proposal_b, strip_identity = true);
-    let decision = perform AskHuman(comparison);
 
-    let ruling = Ruling {
-        topic: goal,
-        chosen_branch: decision.choice,
-        rationale: "human_gate_signoff",
-        author: "human_lead"
+    // 1. 保守派与激进派架构师并行起草迁移方案
+    let (plan_conservative, plan_aggressive) = parallel {
+        risk_team:   { RiskArchitect.propose(ctx, migration_topic) },
+        growth_team: { GrowthArchitect.propose(ctx, migration_topic) }
+    };
+
+    // 2. 生成剥离智能体身份的匿名对比报告
+    let blind_diff = diff(plan_conservative, plan_aggressive, strip_identity = true);
+
+    // 3. 触发可挂起代数效应：首次运行保存检查点退出（码 3），恢复时直接取人类裁决
+    let decision = perform AskHuman(blind_diff);
+
+    // 4. 恢复后以 @Trusted 写入 SQLite 记忆图并自动导出 Markdown Vault
+    let ruling = ArchRuling {
+        topic: migration_topic,
+        selected_plan: decision.choice,
+        rationale: "dba_production_signoff",
+        approver: "dba_director"
     } @ Trusted;
-    let ref_ruling = assert(LabMem.facts, ruling);
-    print("HUMAN_CHOICE:", decision.choice);
-    print("RULING_PROVENANCE:", ref_ruling.@provenance);
+    let saved = assert(ReleaseMem.decisions, ruling);
+    print("APPROVED_PLAN:", decision.choice);
+    print("RULING_PROVENANCE:", saved.@provenance, "VERSION:", saved.@version);
     return decision.choice;
 }
 \end{lstlisting}
 
-\noindent\textbf{跨进程实测输出（首次退出码 \code{3}，恢复退出码 \code{0}，\code{live\_agent\_calls=0, replayed\_agent\_calls=2}）：}
-\begin{lstlisting}[style=cliOut]
-$ python3 mnemo.py run examples/04_durable_human_gate.mn --checkpoint 04_ckpt.json --db 04.sqlite --vault ./04_vault --args '{"goal":"distributed_storage"}'
-[SUSPENDED] effect=AskHuman key=main#0:AskHuman -> saved checkpoint to 04_ckpt.json
-
-$ python3 mnemo.py resume 04_ckpt.json --input '{"choice":"branch_a"}'
-HUMAN_CHOICE: branch_a
-RULING_PROVENANCE: Trusted
-\end{lstlisting}
-
-\subsection{示例五：多租户隔离、冲突图边与语义垃圾回收}
-
-\code{examples/05\_tenant\_and\_semantic\_gc.mn} 演示多租户记忆隔离（未认证外部主体自动降级为空视图）、同逻辑主键写入不同值时自动建立 \code{contradicts} 边，以及 \code{distill} 沉淀经验后经 \code{decay} 与 \code{gc} 归档过时教训。
-
-\begin{lstlisting}[caption={examples/05\_tenant\_and\_semantic\_gc.mn}]
-lattice Trust {
-    Trusted < Verified < Empirical < Untrusted;
-}
-
-memory LabMem {
-    rule rules pinned = [
-        "Never leak tenant memory to unauthenticated callers",
-        "Track unresolved factual contradictions for curator review"
-    ];
-    fact facts: ProfileFact key(topic) {
-        topic: string,
-        value: string,
-        author: string
-    } on_write(item) {
-        requires item.@provenance <= Verified;
-    }
-    lesson lessons: OpsLesson key(pattern) {
-        pattern: string,
-        advice: string
-    } half_life(1);
-    episode trace;
-}
-
-workflow main() -> int {
-    let alpha = principal(tenant_id = "tenant_alpha", authenticated = true);
-    let beta = principal(tenant_id = "tenant_beta", authenticated = true);
-    let stranger = principal();
-
-    assert(LabMem.facts, ProfileFact { topic: "ui_theme", value: "alpha_solarized", author: "alpha_user" } @ Verified, tenant = alpha);
-    assert(LabMem.facts, ProfileFact { topic: "ui_theme", value: "beta_confidential_key", author: "beta_user" } @ Verified, tenant = beta);
-
-    let view_stranger = view { must: LabMem.rules, tenant: tenant(stranger), budget: 1024 };
-    let view_alpha = view { must: LabMem.rules, tenant: tenant(alpha), budget: 1024 };
-    print("STRANGER_TENANT_COUNT:", view_stranger.tenant_count);
-    print("STRANGER_LEAKS_BETA:", contains(view_stranger.prompt_text, "beta_confidential_key"));
-    print("ALPHA_TENANT_COUNT:", view_alpha.tenant_count);
-    print("ALPHA_SEES_OWN:", contains(view_alpha.prompt_text, "alpha_solarized"));
-    print("ALPHA_LEAKS_BETA:", contains(view_alpha.prompt_text, "beta_confidential_key"));
-
-    assert(LabMem.facts, ProfileFact { topic: "cache_ttl", value: "60s", author: "ops_a" } @ Verified);
-    assert(LabMem.facts, ProfileFact { topic: "cache_ttl", value: "3600s", author: "ops_b" } @ Verified);
-
-    LabMem.trace.append(OpsLesson { pattern: "cold_start", advice: "prewarm worker pool" } @ Verified);
-    let created = distill(LabMem.trace, LabMem.lessons);
-    print("DISTILLED_LESSONS:", len(created));
-
-    let archived = decay(LabMem.lessons, steps = 3);
-    print("ARCHIVED_LESSONS:", archived);
-    return archived;
-}
-\end{lstlisting}
-
-\noindent\textbf{实测命令与输出（退出码 \code{0}）：}
-\begin{lstlisting}[style=cliOut]
-$ python3 mnemo.py run examples/05_tenant_and_semantic_gc.mn --db 05.sqlite
-STRANGER_TENANT_COUNT: 0
-STRANGER_LEAKS_BETA: False
-ALPHA_TENANT_COUNT: 1
-ALPHA_SEES_OWN: True
-ALPHA_LEAKS_BETA: False
-DISTILLED_LESSONS: 1
-ARCHIVED_LESSONS: 1
-
-$ python3 mnemo.py gc 05.sqlite --decay-steps 0
-Semantic GC complete: decayed=0, archived=0, contradictions=1, cleaned_snapshots=0
-\end{lstlisting}
-
-\subsection{CLI 工具链与 OpenAI 协议挂载实用指南}
-
-表~\ref{tab:cli} 与表~\ref{tab:exitcodes} 总结了 \code{mnemo.py} 的全量实用命令、退出码与真实大模型接入方式。所有命令均支持 \code{--json} 输出以适配 AI 工具调用闭环。
-
-\begin{table}[htbp]
-  \centering
-  \caption{Mnemo CLI 子命令速查表}
-  \label{tab:cli}
-  \small
-  \begin{tabularx}{\textwidth}{l >{\raggedright\arraybackslash}X}
-    \toprule
-    \textbf{子命令} & \textbf{语法与核心用途} \\
-    \midrule
-    \code{check}       & \code{python3 mnemo.py check <file.mn> [--json]}：解析并执行全部静态类型、Schema、血缘、预算、见证与效应校验。 \\
-    \code{run}         & \code{python3 mnemo.py run <file.mn> [--db mem.sqlite] [--vault ./v] [--checkpoint ckpt.json] [--provider offline|openai] [--model id] [--args '\{...\}'] [--trace] [--json]}：静态验证后执行工作流。 \\
-    \code{resume}      & \code{python3 mnemo.py resume <ckpt.json> --input '\{...\}' [--provider offline|openai] [--model id] [--trace] [--json]}：注入人类决策并零重复重放续跑。 \\
-    \code{inspect-mem} & \code{python3 mnemo.py inspect-mem <mem.sqlite> [--layer all|rules|facts|lessons|episodes] [--graph] [--json]}：查看持久化节点、血缘边与墓碑表。 \\
-    \code{gc}          & \code{python3 mnemo.py gc <mem.sqlite> [--decay-steps 1] [--threshold 0.25] [--json]}：衰减过时经验、审计未解决矛盾并清理孤儿快照。 \\
-    \code{models}      & \code{python3 mnemo.py models [--base-url <url>] [--json]}：查询 \code{INTERN\_BASE\_URL}/\code{OPENAI\_BASE\_URL} 端点可用模型列表。 \\
-    \code{dump-ast}    & \code{python3 mnemo.py dump-ast <file.mn> [--json]}：导出结构化 JSON 抽象语法树。 \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
-
-\begin{table}[htbp]
-  \centering
-  \caption{CLI 统一退出码规范}
-  \label{tab:exitcodes}
-  \small
-  \begin{tabularx}{\textwidth}{c l X}
-    \toprule
-    \textbf{退出码} & \textbf{状态类别} & \textbf{触发场景} \\
-    \midrule
-    \code{0} & 正常完成 & 静态检查通过、工作流运行完成、审批恢复完成、记忆检查或 GC 成功 \\
-    \code{1} & 前端或静态错误 & \code{LexError}、\code{ParseError}、\code{LatticeError} 及 7 类编译期安全拦截 \\
-    \code{2} & 运行时错误 & \code{OnWriteRejectedError}、\code{BudgetExhaustedError}、网络/HTTP 错误或未捕获 \code{abort} \\
-    \code{3} & 可恢复挂起 & 触发 \code{perform AskHuman} 且已清理沙箱并保存 \code{checkpoint.json} \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
-
-\begin{mnemonote}[零依赖 OpenAI 协议真实模型接入]
-\code{core/runtime.py} 内建基于 Python 标准库 \code{urllib.request} 的 \code{OpenAICompatibleProvider}，按优先级自动读取环境变量 \code{INTERN\_BASE\_URL} $\to$ \code{OPENAI\_BASE\_URL}、\code{INTERN\_API\_KEY} $\to$ \code{OPENAI\_API\_KEY} 及 \code{INTERN\_MODEL} $\to$ \code{OPENAI\_MODEL}（若未指定模型则自动请求 \code{GET /models} 发现可用模型）。在真实大模型模式下，Mnemo 的带外血缘隐藏、盲审 \code{strip} 脱敏、\code{Witness<v, r>} 合并拦截以及挂起恢复零重复调用等核心语义保持完全一致。
-\end{mnemonote}
-
-% ====================================================================
-% 第 5 章 语言调查报告
-% ====================================================================
+% ============================================================================
+% 附录三：词法分析代码（部分）
+% ============================================================================
 \clearpage
-\section{语言调查报告}
+\section*{附录三\quad 词法分析代码（部分）}
+\addcontentsline{toc}{section}{附录三\quad 词法分析代码（部分）}
 
-\subsection{引言}
+摘自 \code{core/lexer.py}：按优先级排列的正则规则表与精确维护行列 \code{Span} 的主扫描循环。
 
-近年来，大语言模型正从单轮问答助手演进为能够规划任务、调用工具、读写外部知识库并在多角色间协作的自主智能体系统。然而，现有工程实践大多将通用脚本语言（如 Python 或 TypeScript）配合庞大的第三方编排框架作为“事实上的智能体开发语言”。随着系统规模扩大与任务周期拉长，记忆腐化、提示注入洗白、状态竞态、预算失控以及人机审批断点难以重放等结构性问题日益凸显。
+\begin{lstlisting}[style=pyStyle]
+LEXICAL_RULES: Final[list[tuple[str, str]]] = [
+    ("WHITESPACE", r"[ \t\r\n]+"),
+    ("LINE_COMMENT", r"//[^\n]*"),
+    ("BLOCK_COMMENT", r"/\*[\s\S]*?\*/"),
+    ("FLOAT", r"\d+\.\d+"),
+    ("INT", r"\d+"),
+    ("STRING", r'"(?:\\.|[^"\\])*"'),
+    ("DOT_AT", r"\.@"),
+    ("ARROW", r"->"),
+    ("EQ", r"=="), ("NEQ", r"!="), ("LTE", r"<="), ("GTE", r">="),
+    ("AND", r"&&"), ("OR", r"\|\|"),
+    # ... 括号、分隔符与单字符运算符略 ...
+    ("IDENT", r"[A-Za-z_][A-Za-z0-9_]*"),
+]
 
-本章对多智能体编排与记忆治理领域的代表性方案进行横向技术调研，系统分析 Mnemo 相比通用框架与记忆中间件的设计取舍、架构优势、可扩展生态、现有局限、典型应用及未来演进方向，为工程选型与后续演进提供客观依据。
+_MASTER_REGEX = re.compile(
+    "|".join(f"(?P<{name}>{pattern})" for name, pattern in LEXICAL_RULES)
+)
 
-\subsection{多智能体编程语言与记忆框架发展简介}
+def tokenize(source: str, filename: str = "<input>") -> list[Token]:
+    tokens: list[Token] = []
+    pos, line, col, n = 0, 1, 1, len(source)
+    while pos < n:
+        match = _MASTER_REGEX.match(source, pos)
+        if match is None:
+            ch = source[pos]
+            span = Span(filename, line, col, line, col + 1)
+            if ch == '"':
+                raise LexError("unterminated string literal", span=span, source=source)
+            if source[pos : pos + 2] == "/*":
+                raise LexError("unterminated block comment", span=span, source=source)
+            raise LexError(f"unexpected character {ch!r}", span=span, source=source)
+        kind_name = match.lastgroup
+        lexeme = match.group()
+        start_line, start_col = line, col
+        if "\n" in lexeme:
+            parts = lexeme.split("\n")
+            line += len(parts) - 1
+            col = len(parts[-1]) + 1
+        else:
+            col += len(lexeme)
+        pos = match.end()
+        if kind_name in ("WHITESPACE", "LINE_COMMENT", "BLOCK_COMMENT"):
+            continue
+        span = Span(filename, start_line, start_col, line, col)
+        if kind_name == "IDENT":
+            tk = KEYWORDS.get(lexeme, TokenKind.IDENT)
+            lit = True if tk == TokenKind.KW_TRUE else (False if tk == TokenKind.KW_FALSE else None)
+            tokens.append(Token(tk, lexeme, span, lit))
+        elif kind_name == "INT":
+            tokens.append(Token(TokenKind.INT, lexeme, span, int(lexeme)))
+        elif kind_name == "FLOAT":
+            tokens.append(Token(TokenKind.FLOAT, lexeme, span, float(lexeme)))
+        elif kind_name == "STRING":
+            tokens.append(Token(TokenKind.STRING, lexeme, span, _unescape_string(lexeme, span, source)))
+        else:
+            tokens.append(Token(TokenKind[kind_name], lexeme, span))
+    tokens.append(Token(TokenKind.EOF, "", Span(filename, line, col, line, col)))
+    return tokens
+\end{lstlisting}
 
-当前面向 LLM 智能体的软件基础设施大致沿着三条技术脉络演进：
+% ============================================================================
+% 附录四：语法分析代码（部分）
+% ============================================================================
+\clearpage
+\section*{附录四\quad 语法分析代码（部分）}
+\addcontentsline{toc}{section}{附录四\quad 语法分析代码（部分）}
 
-\begin{enumerate}[leftmargin=2em]
-  \item \textbf{图编排与角色对话框架（LangGraph、AutoGen、CrewAI）}：将工作流建模为 Python 状态机图或角色消息总线，优势是生态丰富、上手迅速；但其状态本质上是无安全语义的通用字典，无法在静态阶段验证信息流血缘、预算仿射性或分支私有性。
-  \item \textbf{专用记忆中间件（Mem0、Letta / MemGPT）}：将长期记忆抽象为向量检索、摘要压缩或操作系统分页式上下文管理，显著改善了跨会话回忆体验；但缺少编译期契约与强类型记忆代数，难以防止未验证文本在摘要阶段被洗白，也缺乏墓碑化的防“诈尸”遗忘语义。
-  \item \textbf{原生多智能体安全与记忆基座语言（SafeMAS 及 Mnemo）}：尝试将编程语言理论（静态类型系统、安全格信息流、线性/仿射资源、区域隔离、代数效应）直接引入智能体基座语言。Mnemo 在继承精确 Span 诊断、安全格代数与防漂移审计范式的基础上，进一步把\textbf{结构化记忆图、防洗白压缩、单层版本多态见证与词法路径可挂起恢复}提升为语言一等公民，并围绕 AI 编写代码的需求优化了文法紧凑度与 \code{--json} 诊断闭环。
-\end{enumerate}
+摘自 \code{core/parser.py}：顶层分发、安全格解析与声明式 \code{view} / \code{compact} 表达式解析。
 
-\subsection{Mnemo 的核心技术与安全优势}
+\begin{lstlisting}[style=pyStyle]
+def parse_top_decl(self) -> TopDecl:
+    """EBNF: top_decl ::= lattice_decl | struct_decl | memory_decl | agent_decl
+             | tool_decl | declassify_decl | func_decl | workflow_decl | const_decl ;"""
+    kind = self.current.kind
+    if kind == TokenKind.KW_LATTICE:    return self.parse_lattice_decl()
+    if kind == TokenKind.KW_STRUCT:     return self.parse_struct_decl()
+    if kind == TokenKind.KW_MEMORY:     return self.parse_memory_decl()
+    if kind == TokenKind.KW_AGENT:      return self.parse_agent_decl()
+    if kind == TokenKind.KW_TOOL:       return self.parse_tool_decl()
+    if kind == TokenKind.KW_DECLASSIFY: return self.parse_declassify_decl()
+    if kind == TokenKind.KW_FUNC:       return self.parse_func_decl()
+    if kind == TokenKind.KW_WORKFLOW:   return self.parse_workflow_decl()
+    if kind == TokenKind.KW_CONST:      return self.parse_const_decl()
+    raise ParseError(
+        f"unexpected token {self.current.lexeme!r} at top level",
+        span=self.current.span, source=self.source,
+        expected="lattice | struct | memory | agent | tool | declassify | func | workflow | const",
+    )
 
-表~\ref{tab:comparison} 从八个关键工程维度对比了 Mnemo 与当前主流多智能体框架及记忆中间件。
+def parse_view_expr(self) -> ViewExpr:
+    """EBNF: view_expr ::= "view" "{" [ view_clause { "," view_clause } [ "," ] ] "}" ;"""
+    start = self.expect(TokenKind.KW_VIEW).span
+    self.expect(TokenKind.LBRACE)
+    clauses: list[ViewClause] = []
+    while not self.at(TokenKind.RBRACE, TokenKind.EOF):
+        clauses.append(self.parse_view_clause())
+        if self.match(TokenKind.COMMA) is None:
+            break
+    end = self.expect(TokenKind.RBRACE).span
+    return ViewExpr(clauses=clauses, span=start.merge(end))
 
-\begin{table}[htbp]
-  \centering
-  \caption{Mnemo 与主流多智能体及记忆系统的架构对比}
-  \label{tab:comparison}
-  \footnotesize
-  \begin{tabularx}{\textwidth}{>{\bfseries}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X}
-    \toprule
-    能力维度 & LangGraph / CrewAI / AutoGen & Mem0 / Letta (MemGPT) & SafeMAS (v1) & Mnemo (v1.1) \\
-    \midrule
-    记忆抽象层级 & 通用字典 State / Prompt 拼接 & 向量摘要 / 分页上下文块 & 基础安全变量与工作流 & 四层认识论一等资产 + 强类型 Schema + 逻辑主键 \code{key} \\
-    血缘防洗白 & 无内建静态血缘格 & 无编译期防洗白检查 & 安全格 IFC（无压缩代数） & 实用型安全格 + \code{compact} 保真与非放大静态拦截 + 纯 \code{declassify} \\
-    遗忘防“诈尸” & 应用手写删除逻辑 & 向量删除，难防轨迹重写 & 无版本化记忆图 & \code{supersede}/\code{retract} 墓碑表 + \code{distill} 自动跳过墓碑键 \\
-    多租户与盲审 & 应用层手动过滤字段 & 运行时元数据过滤 & 无租户视图原语 & \code{view} 静态校验 \code{strip} + 未认证 \code{tenant} 空视图降级 + 短句柄 \\
-    并行隔离与预算 & 共享状态，靠限流兜底 & 无仿射预算类型 & 基础资源隔离 & \code{parallel} 区域隔离 + RAII CoW 沙箱 + \code{split}/\code{carve} 预算守恒 \\
-    版本见证 & 无状态-审校编译期绑定 & 无 & 无版本多态见证 & 单层版本多态 \code{Witness<v, r>} + 运行期 SHA-256 双校验 \\
-    挂起与恢复 & 图节点 Checkpointer 外部编排 & 依赖外部持久服务 & 同步执行为主 & 代数效应 \code{perform AskHuman} + 词法路径重放（零重复调用） \\
-    AI 编写友好度 & 依赖大型 SDK 与样板代码 & API 驱动，无编译器反馈 & 终端文本诊断 & 36 保留字 LL(1) 文法 + 全命令 \code{--json} 诊断与 \code{fix\_hint} \\
-    \bottomrule
-  \end{tabularx}
-\end{table}
+def parse_compact_expr(self) -> CompactExpr:
+    """EBNF: compact_expr ::= "compact" "(" expr ")"
+             [ "preserving" "[" [ expr { "," expr } [ "," ] ] "]" ] ;"""
+    start = self.expect(TokenKind.KW_COMPACT).span
+    self.expect(TokenKind.LPAREN)
+    target = self.parse_expr()
+    end = self.expect(TokenKind.RPAREN).span
+    preserving: list[Expr] = []
+    if self.match(TokenKind.KW_PRESERVING) is not None:
+        self.expect(TokenKind.LBRACKET)
+        while not self.at(TokenKind.RBRACKET, TokenKind.EOF):
+            preserving.append(self.parse_expr())
+            if self.match(TokenKind.COMMA) is None:
+                break
+        end = self.expect(TokenKind.RBRACKET).span
+    return CompactExpr(target=target, preserving=preserving, span=start.merge(end))
+\end{lstlisting}
 
-综合而言，Mnemo 的技术优势集中体现在三个层面：（1）\textbf{成本前移}——将最昂贵的模型逻辑错误（漏铁律、泄隐私、预算双花、旧见证误合）前移至毫秒级、零 Token 成本的静态编译阶段拦截；（2）\textbf{记忆可审计与可演进}——通过内容寻址哈希、四类有向图边（\code{derived\_from}、\code{supersedes}、\code{contradicts}、\code{retracted\_by}）与墓碑表，使智能体记忆具备数据库级别的事务一致性与可追溯性；（3）\textbf{面向 AI 的编译器闭环}——结构化 JSON 报错与确定性 \code{fix\_hint} 让代码生成模型能自主修正 \code{.mn} 工作流。
+% ============================================================================
+% 附录五：静态语义检查与运行时核心代码（部分）
+% ============================================================================
+\clearpage
+\section*{附录五\quad 静态语义检查与运行时核心代码（部分）}
+\addcontentsline{toc}{section}{附录五\quad 静态语义检查与运行时核心代码（部分）}
 
-\subsection{架构可扩展性与驱动生态设计}
+摘自 \code{core/typechecker.py}（借用预算冻结与退回检查）与 \code{core/effects.py}（词法路径重放日志）。
 
-尽管 Mnemo 核心严格坚持零第三方依赖，其 Layer 3 通过三个清晰抽象基类对外开放完整扩展能力：
+\begin{lstlisting}[style=pyStyle]
+# core/typechecker.py: using sub = carve(parent_budget, ...) 词法借用与逃逸检查
+if isinstance(parent_expr, IdentExpr):
+    parent_binding = self._lookup_var(parent_expr.name)
+    if parent_binding is not None:
+        if parent_binding.frozen_by is not None:
+            raise AffineResourceError(
+                f"budget '{parent_expr.name}' is already borrowed by '{parent_binding.frozen_by}'",
+                span=parent_expr.span, source=self.source,
+            )
+        parent_binding.frozen_by = stmt.name
 
-\begin{itemize}[leftmargin=2em]
-  \item \textbf{模型提供者抽象（\code{BaseModelProvider}）}：默认内置 \code{DeterministicOfflineProvider} 用于离线回归与 CI 验证，内置 \code{OpenAICompatibleProvider} 直接兼容标准 OpenAI Chat Completions 协议（如 \code{intern-s2} 等端点）；宿主应用亦可继承该基类接入 Anthropic、Gemini 或私有推理网关。
-  \item \textbf{记忆图后端抽象（\code{BaseMemoryBackend}）}：默认提供 \code{InMemoryBackend}、基于标准库 \code{sqlite3} 的 \code{SQLiteMemoryBackend}，以及支持人类审阅与反向挂载的 \code{MarkdownVaultBackend}；生产环境可无缝替换为 PostgreSQL、图数据库或分布式 KV 后端。
-  \item \textbf{效应处理器抽象（\code{BaseEffectHandler}）}：既支持 CLI 默认的跨进程检查点挂起模式（退出码 \code{3}），也允许 Web 服务或 IM 机器人注册同步 \code{SyncEffectHandler} 直接对接审批 UI。
-\end{itemize}
+sub_val = TypedVal(T_BUDGET, parent_tv.prov, is_scoped=True, scoped_kind="carved_budget")
+self._scopes.append({})
+try:
+    self._define_var(stmt.name, sub_val, stmt.span, is_const=True)
+    tail = self._check_block(stmt.body, push_scope=False)
+    if tail is not None and tail.is_scoped and tail.var_name == stmt.name:
+        raise ResourceEscapeError(
+            f"carved budget '{stmt.name}' cannot escape its 'using' block",
+            span=stmt.span, source=self.source,
+        )
+    return tail
+finally:
+    self._scopes.pop()
+    if parent_binding is not None:
+        parent_binding.frozen_by = None
+\end{lstlisting}
 
-\subsection{当前局限与不足}
+\begin{lstlisting}[style=pyStyle]
+# core/effects.py: 确定性词法路径键生成器与重放日志（Durable Effect Replay）
+class EffectPathStack:
+    def __init__(self, root: str = "main") -> None:
+        self._scopes: list[str] = [root]
+        self._counters: dict[str, int] = {}
+        self._block_counters: dict[str, int] = {}
 
-客观审视当前 Mnemo v1.1 原型，以下局限需要在后续版本持续演进：
+    @property
+    def current_prefix(self) -> str:
+        return ".".join(self._scopes)
 
-\begin{enumerate}[leftmargin=2em]
-  \item \textbf{解释执行性能与并行调度}：当前 VM 为纯 Python 树遍历解释器，\code{parallel} 分支在逻辑上具备完整区域隔离与词法路径定址，但在物理调度上仍为确定性顺序求值，尚未利用多进程/异步 I/O 并发加速多分支 LLM 网络请求。
-  \item \textbf{类型系统表达边界}：为控制复杂度并保持 AI 编写友好度，当前仅支持单层版本参数多态 \code{<v, r>} 与有限类型推断，不支持高阶函数类型、通用代数数据类型（ADT）或跨文件模块导入系统（\code{import}）。
-  \item \textbf{检索语义与静态 \code{on\_write} 边界}：内置 \code{lessons.query} 采用纯标准库词项重叠 $\times$ 强度评分，在跨语言语义同义召回上弱于专用 Embedding 检索；此外，复杂自定义 \code{on\_write} 布尔逻辑需在运行期执行，静态阶段仅能提前拦截标准血缘上界约束。
-  \item \textbf{工具链与 IDE 生态}：目前以 CLI 与 Python API 为主，尚未提供完整的 Language Server Protocol（LSP）编辑器实时高亮/补全插件或包管理器生态。
-\end{enumerate}
+    def next_key(self, kind: str | None = None) -> str:
+        prefix = self.current_prefix
+        seq = self._counters.get(prefix, 0)
+        self._counters[prefix] = seq + 1
+        suffix = f":{kind}" if kind else ""
+        return f"{prefix}#{seq}{suffix}"
 
-\subsection{典型应用案例}
+    @contextmanager
+    def scope(self, name: str) -> Iterator[None]:
+        self._scopes.append(name)
+        try:
+            yield
+        finally:
+            self._scopes.pop()
 
-Mnemo 特别适合对\textbf{知识准确性、血缘审计、成本控制与人机共治}有严苛要求的多智能体场景：
+class ExecutionJournal:
+    def __init__(self, entries: dict[str, JournalEntry] | None = None) -> None:
+        self._entries: dict[str, JournalEntry] = dict(entries or {})
 
-\begin{itemize}[leftmargin=2em]
-  \item \textbf{科研文献知识治理与研究脉络分析}：将本地论文库经纯 \code{declassify} 校验入库，按逻辑主键自动建立跨论文实验冲突边（\code{contradicts}），通过 \code{strip: ["author"]} 盲审消除权威偏见，在隔离沙箱并行撰写时间演进脉络与张力分析，并由 \code{retract} 墓碑永久防止撤稿论文“诈尸写回”。
-  \item \textbf{高可靠代码修复与双分支盲审合并}：多个修复代理在 \code{using sb = sandbox(caps=[fs.rw, net.deny, sim.exec])} 中竞速生成补丁，异常分支自动回收沙箱并退回预算，存活快照经盲审函数产出 \code{Witness<v, r>} 后方允许 \code{merge} 进入主工作区。
-  \item \textbf{多租户企业助手与合规审批流水线}：利用 \code{tenant(caller)} 保证未认证请求自动降级为空视图；关键财务或架构变更触发 \code{perform AskHuman} 落盘挂起，待负责人审批后零重复调用恢复执行。
-\end{itemize}
+    def lookup(self, effect_key: str) -> tuple[bool, Any]:
+        entry = self._entries.get(effect_key)
+        return (False, None) if entry is None else (True, entry.result)
 
-\subsection{发展趋势与演进路线}
-
-随着自主智能体从单点 Demo 走向长周期生产运行，“面向智能体的原生语言与运行时”呈现出四条清晰演进趋势：（1）\textbf{异步真并行与轻量字节码 VM}：在保持词法路径重放确定性的前提下引入异步 I/O 并发调度，大幅缩短多分支 LLM 延迟；（2）\textbf{模块系统与标准记忆库}：引入跨文件 \code{import} 与可复用记忆 Schema 包，沉淀科研、编程、运维等垂直领域标准库；（3）\textbf{原生 LSP 与 MCP 桥接}：为人类提供实时语法/安全高亮，为外部 AI Agent 提供原生 MCP 工具接口完成“编写 \code{.mn} $\to$ 静态检查自修 $\to$ 执行与审计”全闭环；（4）\textbf{混合检索后端插件}：在保持核心零依赖的前提下，允许通过 \code{BaseMemoryBackend} 可选挂载向量/全文混合索引。
-
-\subsection{总结}
-
-Mnemo 以“记忆是一等受管理资产”为出发点，将四层认识论记忆代数、实用型非放大血缘格、区域隔离、RAII 写时复制沙箱、仿射/借用预算守恒、单层版本多态见证与词法路径可挂起效应有机统一在一门仅有 36 个保留字的紧凑语言中，并以零第三方运行时依赖的纯 Python 标准库完整落地。通过编译期静态门禁与结构化 JSON 诊断，Mnemo 将多智能体系统从“不可控的 Prompt 祈祷”推进到“可验证、可审计、可挂起恢复”的软件工程范式，为面向 AI 时代构建高可靠多智能体软件提供了坚实而实用的语言基座。
+    def record(self, effect_key: str, effect: str, payload: Any, result: Any) -> None:
+        self._entries[effect_key] = JournalEntry(effect_key, effect, payload, result)
+\end{lstlisting}
 
 \end{document}
