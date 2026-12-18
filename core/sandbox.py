@@ -488,6 +488,8 @@ class SandboxManager:
             raise VersionMismatchError(
                 f"runtime rule hash mismatch: active rules={expected_rule_hash[:12]}, witness={witness.rule_hash[:12]}"
             )
+        if witness.verdict != "approved":
+            return False
         self.base_fs = VirtualFS(dict(candidate.files))
         self.merged_snapshots.add(candidate.snapshot_id)
         return True

@@ -1150,6 +1150,7 @@ class MnemoVM:
                 "rule_version": rule_ver,
                 "rule_hash": rule_hash,
                 "stripped_fields": stripped,
+                "candidate_files": dict(cand.files),
             }
             hit, cached = self.journal.lookup(effect_key)
             if hit:

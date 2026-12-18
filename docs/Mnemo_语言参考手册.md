@@ -429,17 +429,23 @@ Semantic GC complete: decayed=0, archived=0, contradictions=1, cleaned_snapshots
 
 Mnemo 将底层驱动抽象为三个零依赖基类，外部应用只需实现极简接口即可将 `.mn` 工作流接入生产环境：
 
-1. **接入真实 LLM（继承 `core.runtime.BaseModelProvider`）**：
+1. **接入 OpenAI 协议真实大模型（内建零依赖 `core.runtime.OpenAICompatibleProvider`）**：
+   Mnemo 已内建基于标准库 `urllib.request` 的 OpenAI Chat Completions 协议适配层，自动读取环境变量 `INTERN_BASE_URL`、`INTERN_API_KEY` 与可选 `INTERN_MODEL`（亦兼容 `OPENAI_BASE_URL` / `OPENAI_API_KEY` / `OPENAI_MODEL`；未指定模型时自动通过 `GET /models` 发现可用模型）：
+   ```bash
+   # 查看端点可用模型
+   python3 mnemo.py models
+
+   # 使用真实模型运行工作流（仍严格保持带外血缘隐藏、盲审脱敏与断点零重复调用）
+   python3 mnemo.py run examples/01_memory_algebra.mn --provider openai --model intern-s2
+   python3 mnemo.py run examples/03_blind_parallel_sandbox.mn --provider openai --model intern-s2
+   ```
+   也可在 Python 代码中直接使用或继承 `BaseModelProvider` 定制协议：
    ```python
-   from core.runtime import BaseModelProvider
+   from core.runtime import OpenAICompatibleProvider
    from core.interpreter import run_source
 
-   class OpenAIProvider(BaseModelProvider):
-       def invoke(self, *, agent_name: str, method: str, prompt: str, context: dict):
-           # 此处 prompt 已经过 view 脱敏与带外血缘剥离，可直接发送给真实模型
-           ...
-
-   res = run_source(source, provider=OpenAIProvider(), db_path="prod.sqlite", vault_path="./vault")
+   provider = OpenAICompatibleProvider(model="intern-s2")  # 自动读取 INTERN_BASE_URL / INTERN_API_KEY
+   res = run_source(source, provider=provider, db_path="prod.sqlite", vault_path="./vault")
    ```
 2. **接入自定义存储驱动（继承 `core.backends.BaseMemoryBackend`）**：实现 `load_nodes`、`load_edges`、`load_tombstones`、`save_node`、`save_edge`、`save_tombstone`、`save_orphan_snapshot`、`delete_orphan_snapshots` 即可无缝替换 SQLite（例如挂载 PostgreSQL 或分布式图存储）。
 3. **接入同步人机交互宿主（继承 `core.runtime.BaseEffectHandler`）**：在 Web/IDE/IM 机器人中注册 `AskHuman` 处理器可直接同步返回人类决策，或在无状态 Worker 架构中保持默认挂起模式（退出码 `3` + `checkpoint.json`）交由异步队列唤醒 `resume_checkpoint`。

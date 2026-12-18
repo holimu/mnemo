@@ -16,6 +16,7 @@ from core.gc import SemanticGC
 from core.interpreter import resume_checkpoint, run_source
 from core.memgraph import MemoryGraph
 from core.parser import parse_source
+from core.runtime import OpenAICompatibleProvider, create_provider
 from core.typechecker import check_source
 
 
@@ -67,6 +68,12 @@ def _cmd_run(args: argparse.Namespace) -> int:
     source = path.read_text(encoding="utf-8")
     entry_args = json.loads(args.args) if args.args else {}
     try:
+        provider = create_provider(
+            args.provider,
+            base_url=args.base_url,
+            model=args.model,
+            timeout=args.timeout,
+        )
         res = run_source(
             source,
             filename=str(path),
@@ -75,6 +82,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
             db_path=args.db,
             vault_path=args.vault,
             checkpoint_path=args.checkpoint,
+            provider=provider,
             trace_enabled=args.trace,
         )
     except MnemoError as err:
@@ -101,11 +109,18 @@ def _cmd_resume(args: argparse.Namespace) -> int:
     except json.JSONDecodeError:
         human_input = args.input
     try:
+        provider = create_provider(
+            args.provider,
+            base_url=args.base_url,
+            model=args.model,
+            timeout=args.timeout,
+        )
         res = resume_checkpoint(
             args.checkpoint,
             human_input=human_input,
             db_path=args.db,
             vault_path=args.vault,
+            provider=provider,
             trace_enabled=args.trace,
         )
     except MnemoError as err:
@@ -123,6 +138,28 @@ def _cmd_resume(args: argparse.Namespace) -> int:
         if res.status == "suspended":
             print(f"[SUSPENDED] effect={res.checkpoint.suspended_effect} key={res.checkpoint.suspended_key}")
     return res.exit_code
+
+
+def _cmd_models(args: argparse.Namespace) -> int:
+    try:
+        provider = OpenAICompatibleProvider(base_url=args.base_url, timeout=args.timeout)
+        models = provider.list_models()
+    except MnemoError as err:
+        return _emit_error(err, as_json=args.json)
+
+    if args.json:
+        print(
+            json.dumps(
+                {"ok": True, "models_url": provider.models_url, "models": models},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    else:
+        print(f"Endpoint: {provider.models_url} ({len(models)} models)")
+        for mid in models:
+            print(f"  - {mid}")
+    return 0
 
 
 def _cmd_inspect_mem(args: argparse.Namespace) -> int:
@@ -204,6 +241,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--checkpoint", default="checkpoint.json", help="Checkpoint file path on AskHuman suspend")
     p_run.add_argument("--entry", default=None, help="Workflow entrypoint name (default: main or first workflow)")
     p_run.add_argument("--args", default=None, help="JSON object of workflow entry arguments")
+    p_run.add_argument(
+        "--provider",
+        default="offline",
+        choices=["offline", "openai"],
+        help="Model provider (default: offline; use 'openai' for INTERN_BASE_URL/INTERN_API_KEY)",
+    )
+    p_run.add_argument("--model", default=None, help="Model ID for --provider openai (overrides INTERN_MODEL)")
+    p_run.add_argument("--base-url", default=None, help="Base URL override for --provider openai")
+    p_run.add_argument("--timeout", type=float, default=60.0, help="HTTP timeout seconds for --provider openai")
     p_run.add_argument("--trace", action="store_true", help="Include execution trace events")
     p_run.add_argument("--json", action="store_true", help="Emit machine-readable JSON output")
     p_run.set_defaults(func=_cmd_run)
@@ -213,9 +259,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_resume.add_argument("--input", required=True, help="Human decision JSON or string")
     p_resume.add_argument("--db", default=None, help="Override SQLite memory database path")
     p_resume.add_argument("--vault", default=None, help="Override MarkdownVault directory path")
+    p_resume.add_argument(
+        "--provider",
+        default="offline",
+        choices=["offline", "openai"],
+        help="Model provider (default: offline; use 'openai' for INTERN_BASE_URL/INTERN_API_KEY)",
+    )
+    p_resume.add_argument("--model", default=None, help="Model ID for --provider openai (overrides INTERN_MODEL)")
+    p_resume.add_argument("--base-url", default=None, help="Base URL override for --provider openai")
+    p_resume.add_argument("--timeout", type=float, default=60.0, help="HTTP timeout seconds for --provider openai")
     p_resume.add_argument("--trace", action="store_true", help="Include execution trace events")
     p_resume.add_argument("--json", action="store_true", help="Emit machine-readable JSON output")
     p_resume.set_defaults(func=_cmd_resume)
+
+    p_models = sub.add_parser("models", help="List available models from INTERN_BASE_URL / OPENAI_BASE_URL")
+    p_models.add_argument("--base-url", default=None, help="Override INTERN_BASE_URL / OPENAI_BASE_URL")
+    p_models.add_argument("--timeout", type=float, default=30.0, help="HTTP timeout seconds")
+    p_models.add_argument("--json", action="store_true", help="Emit machine-readable JSON output")
+    p_models.set_defaults(func=_cmd_models)
 
     p_inspect = sub.add_parser("inspect-mem", help="Inspect a SQLite memory graph database")
     p_inspect.add_argument("db", help="Path to SQLite memory DB")
