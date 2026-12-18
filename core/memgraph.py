@@ -361,7 +361,11 @@ class MemoryGraph:
             if n.layer == source_layer and n.status == "Active" and n.provenance in allowed
         ]
         created: list[MemoryNode] = []
-        seen_fps: set[str] = set()
+        seen_fps: set[str] = {
+            n.key_fingerprint
+            for n in self._nodes.values()
+            if n.layer == target_layer and n.layer_kind == "lesson" and n.status == "Active"
+        }
 
         for ep in episodes:
             if isinstance(ep.payload, dict):
