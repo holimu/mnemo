@@ -147,3 +147,65 @@ def test_scholar_assistant_full_lifecycle_e2e(tmp_path):
     gc_data = json.loads(p_gc.stdout)
     assert gc_data["ok"] is True
     assert gc_data["report"]["decayed_count"] >= 1
+
+
+def test_scholar_lineage_pipeline_from_local_obsidian_kb_e2e(tmp_path):
+    # Create a miniature Obsidian vault matching the selfKD schema
+    kb_dir = tmp_path / "mini_kb"
+    notes_dir = kb_dir / "Ai Note" / "2026"
+    claims_dir = kb_dir / "AI Knowledge" / "Claims"
+    notes_dir.mkdir(parents=True)
+    claims_dir.mkdir(parents=True)
+
+    (claims_dir / "可编辑元智能体承载跨域自我改进能力.md").write_text(
+        "---\ntype: claim\n---\n# 可编辑元智能体承载跨域自我改进能力\n\n## 主张\n元智能体可跨域迁移自我改进能力。\n",
+        encoding="utf-8",
+    )
+    (notes_dir / "paper_a.md").write_text(
+        '---\ntype: paper\ntitle: "HyperAgents"\ntitle_zh: "HyperAgents 自指智能体"\ncitekey: "zhang2026hyperagents"\n'
+        'authors:\n  - "Alice"\nyear: 2026\narxiv_id: "2603.19461"\nurl: "https://arxiv.org/abs/2603.19461"\n'
+        'published_at: "2026-03-19"\ntopics:\n  - "[[自我改进]]"\nmethods:\n  - "[[DGM-H]]"\n'
+        'claims:\n  - "[[可编辑元智能体承载跨域自我改进能力]]"\n---\n\n'
+        "> [!warning] 证据边界\n> 固定任务分布与固定评估协议。\n\n"
+        "## 1. 一句话结论\n可编辑元智能体在有限基准上实现跨域改进。\n",
+        encoding="utf-8",
+    )
+    (notes_dir / "paper_b.md").write_text(
+        '---\ntype: paper\ntitle: "AIDE2"\ntitle_zh: "AIDE2 递归自改进"\ncitekey: "srikanth2026recursive"\n'
+        'authors:\n  - "Bob"\nyear: 2026\narxiv_id: "2609.26457"\nurl: "https://arxiv.org/abs/2609.26457"\n'
+        'published_at: "2026-09-22"\ntopics:\n  - "[[自我改进]]"\nmethods:\n  - "[[AIDE2]]"\nclaims: []\n---\n\n'
+        "> [!warning] 证据边界\n> 外层 ignition test 未证实加速。\n\n"
+        "## 1. 一句话结论\n内层任务提升不等于外层递归自改进能力提升。\n",
+        encoding="utf-8",
+    )
+
+    data_dir = tmp_path / "lineage_data"
+    out_html = tmp_path / "rsi_report.html"
+    proc = _run_scholar(
+        "lineage",
+        "--kb",
+        str(kb_dir),
+        "--theme",
+        "RSI（递归自我改进）+ 智能体",
+        "--output",
+        str(out_html),
+        "--data-dir",
+        str(data_dir),
+        "--fresh",
+        "--json",
+    )
+    assert proc.returncode == 0, proc.stderr
+    summary = json.loads(proc.stdout)
+    assert summary["ok"] is True
+    assert summary["total_papers_in_memory"] == 2
+    assert summary["live_agent_calls"] == 6  # TopicParser + ClusterArchitect + 2 parallel synthesizers + 2 BlindReviewers
+    assert summary["open_sandboxes"] == 0
+    assert len(summary["witnesses"]) == 2
+    assert all(w["verdict"] == "approved" and w["merged"] == "True" for w in summary["witnesses"])
+    assert out_html.exists()
+    html_body = out_html.read_text(encoding="utf-8")
+    assert "RSI（递归自我改进）+ 智能体" in html_body
+    assert "2026-03-19" in html_body
+    assert "2026-09-22" in html_body
+    assert summary["raw_outputs_sha256"] in html_body
+

@@ -1,7 +1,10 @@
 # Mnemo Scholar Assistant（科研文献助手）
 
-基于 **Mnemo 语言** 构建的零第三方依赖科研文献管理与多智能体综述助手。所有核心多智能体编排与记忆治理规则均由 4 个经过静态类型安全校验的 `.mn` 工作流驱动：
+基于 **Mnemo 语言** 构建的零第三方依赖科研文献管理与多智能体综述助手。所有核心多智能体编排与记忆治理规则均由 7 个经过静态类型安全校验的 `.mn` 工作流驱动：
 
+- `workflows/kb_ingest.mn`：批量将本地 Obsidian 知识库（`Ai Note/**/*.md` + `AI Knowledge/Claims/*.md`）经纯确定性 `declassify` 准入并按 `published_at` 升序写入 `ScholarMem.papers`。
+- `workflows/topic_cluster.mn`：全库受控 `view`（剥离作者、隐藏带外血缘）下的主题解析与文献聚类。
+- `workflows/lineage_report.mn`：双分支隔离沙箱并行撰写按时间节点演进的研究脉络与跨论文张力，经泛型盲审 `Witness<v, r>` 验证并 `merge`，直出中文 HTML 报告。
 - `workflows/ingest_paper.mn`：外部论文摘录（`@Untrusted`）经纯确定性 `declassify` 准入校验后写入 `ScholarMem.claims`，同 `claim_key` 冲突自动建立 `contradicts` 边，完成批判性阅读、保真压缩与防“诈尸”蒸馏。
 - `workflows/ask_question.mn`：在受控 `view`（强制注入学术铁律、仅检索 `Active` 事实、剥离作者防偏见、隐藏带外血缘）下回答科研问题。
 - `workflows/synthesize_survey.mn`：双分支 `parallel` 在独立 CoW 沙箱与仿射预算下分别撰写“方法论演进”与“实验矛盾”两份综述，脱敏对比后触发 `perform AskHuman` 挂起（退出码 `3`）；人类选择后 `resume` 零重复调用、经泛型盲审 `Witness<v, r>` 验证并 `merge` 落盘。
@@ -42,6 +45,12 @@
 # 7. 撤稿某条结论（防诈尸写回）与执行 Semantic GC 衰减老旧经验
 .venv/bin/python apps/scholar_assistant/scholar.py retract fact-0001 --reason "superseded_by_erratum"
 .venv/bin/python apps/scholar_assistant/scholar.py gc --decay-steps 2
+# 8. 从本地 Obsidian 知识库一键生成时间演进研究脉络中文 HTML 报告（零人工润色直出）
+.venv/bin/python apps/scholar_assistant/scholar.py lineage \
+  --kb /Users/holimu/selfKD/selfKD \
+  --theme "RSI（递归自我改进）+ 智能体" \
+  --output scholar_data/rsi_agent_lineage_report.html \
+  --provider openai --model intern-s2 --max-tokens 6144 --timeout 240 --fresh
 ```
 
 所有持久化记忆均同时保存在 `scholar_data/scholar.sqlite`（图数据库）和 `scholar_data/vault/`（人类可读的 Markdown 笔记库，可直接用 Obsidian 或任意编辑器打开）。

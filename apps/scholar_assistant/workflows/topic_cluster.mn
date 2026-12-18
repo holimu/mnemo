@@ -1,0 +1,87 @@
+// Scholar Assistant KB Workflow 2: Theme Parsing & Literature Clustering under Controlled Memory View
+
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory ScholarMem {
+    rule rules pinned = [
+        "全程使用中文撰写专业学术分析报告",
+        "严禁编造任何论文标题、citekey、arXiv 编号、发布日期、实验指标或未在记忆视图中出现的论文",
+        "必须严格依据每篇论文的 published_at 发布时间先后梳理演进脉络，明确指出后序工作如何继承、修正或质疑前序假设",
+        "必须如实保留每篇论文的证据边界（evidence_boundary）与跨论文张力，不得将有限基准结果夸大为无界递归加速"
+    ];
+    fact papers: PaperRecord key(citekey) {
+        citekey: string,
+        published_at: string,
+        title: string,
+        title_zh: string,
+        arxiv_id: string,
+        url: string,
+        topics: string,
+        methods: string,
+        finding: string,
+        evidence_boundary: string,
+        author: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    fact clusters: TopicCluster key(cluster_id) {
+        cluster_id: string,
+        theme: string,
+        summary: string,
+        author: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    lesson insights: ResearchLesson key(pattern) {
+        pattern: string,
+        advice: string
+    } half_life(14);
+    episode notes;
+}
+
+agent TopicParser      reads [ScholarMem.rules, ScholarMem.papers] writes [ScholarMem.notes] effects [InvokeModel];
+agent ClusterArchitect reads [ScholarMem.rules, ScholarMem.papers] writes [ScholarMem.notes] effects [InvokeModel];
+
+workflow topic_cluster(theme: string, total: Budget) -> string effects [InvokeModel] {
+    let r0 = pin(ScholarMem.rules);
+
+    // Project ALL active papers in chronological insertion order, stripping author for unbiased screening
+    let ctx = view {
+        must:   r0,
+        facts:  ScholarMem.papers.active(),
+        strip:  ["author"],
+        budget: 48000
+    };
+    print("CLUSTER_VIEW_PAPERS:", ctx.fact_count, "TOKENS:", ctx.token_estimate);
+
+    using sub = carve(total, tokens = 16000, calls = 4) {
+        let parse_prompt = "请针对研究主题「" + theme + "」，对记忆视图 [ACTIVE FACTS] 中的全部本地知识库文献进行严格的主题解析与相关性筛选：\n"
+            + "1. 先拆解「" + theme + "」的核心概念边界与关键技术问题维度（例如自指/元修改、外层自改进闭环、Harness/环境与技能演化、验证器与反馈信号、持续记忆巩固、安全/投毒与过拟合防线等）；\n"
+            + "2. 用中文 Markdown 表格列出所有相关文献（必须按 published_at 从早到晚严格排序！列包含：发布日期 published_at | citekey / arXiv | 论文中文标题 | 相关性层级[核心直接相关 / 紧密支撑相关] | 在本主题中的定位与一句话贡献）；\n"
+            + "3. 简要说明被排除的无关文献类别与排除理由，确保不遗漏关键相关文献、也绝不编造记忆视图之外的论文。";
+        let topic_analysis = TopicParser.run(ctx, parse_prompt);
+
+        let cluster_prompt = "基于前序主题解析结果与记忆视图中的全部本地文献，请对「" + theme + "」相关文献进行系统化的主题聚类（中文 Markdown 输出）：\n"
+            + "前序主题解析结果参考：\n" + topic_analysis + "\n\n"
+            + "要求：\n"
+            + "1. 将筛选出的相关文献划分为 4~6 个逻辑清晰、互斥互补的研究子聚类（Cluster），每个聚类标注其时间跨度、核心技术命题与演进角色；\n"
+            + "2. 每个聚类内按 published_at 从早到晚列出归属论文（注明发布日期、citekey、arXiv_id、核心方法与关键证据边界）；\n"
+            + "3. 给出一个“聚类间关系与技术依赖”小结，说明各聚类如何共同构成「" + theme + "」的技术拼图。";
+        let clustering = ClusterArchitect.run(ctx, cluster_prompt);
+
+        ScholarMem.notes.append(topic_analysis);
+        ScholarMem.notes.append(clustering);
+        let summary = compact(ScholarMem.notes) preserving [ScholarMem.rules];
+        print("COMPACT_PRESERVED_RULES:", contains(summary, "严禁编造"));
+
+        print("===TOPIC_PARSING_START===");
+        print(topic_analysis);
+        print("===TOPIC_PARSING_END===");
+        print("===CLUSTERING_START===");
+        print(clustering);
+        print("===CLUSTERING_END===");
+        return clustering;
+    }
+}

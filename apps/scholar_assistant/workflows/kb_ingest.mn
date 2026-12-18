@@ -1,0 +1,82 @@
+// Scholar Assistant KB Workflow 1: Deterministic Local Knowledge Base Ingestion via Pure Declassify
+
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory ScholarMem {
+    rule rules pinned = [
+        "全程使用中文撰写专业学术分析报告",
+        "严禁编造任何论文标题、citekey、arXiv 编号、发布日期、实验指标或未在记忆视图中出现的论文",
+        "必须严格依据每篇论文的 published_at 发布时间先后梳理演进脉络，明确指出后序工作如何继承、修正或质疑前序假设",
+        "必须如实保留每篇论文的证据边界（evidence_boundary）与跨论文张力，不得将有限基准结果夸大为无界递归加速"
+    ];
+    fact papers: PaperRecord key(citekey) {
+        citekey: string,
+        published_at: string,
+        title: string,
+        title_zh: string,
+        arxiv_id: string,
+        url: string,
+        topics: string,
+        methods: string,
+        finding: string,
+        evidence_boundary: string,
+        author: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    fact clusters: TopicCluster key(cluster_id) {
+        cluster_id: string,
+        theme: string,
+        summary: string,
+        author: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    lesson insights: ResearchLesson key(pattern) {
+        pattern: string,
+        advice: string
+    } half_life(14);
+    episode notes;
+}
+
+declassify verify_kb_paper(raw: PaperRecord @ Untrusted) -> PaperRecord @ Verified {
+    requires raw.citekey != "";
+    requires raw.published_at != "";
+    requires raw.title != "";
+    requires raw.finding != "";
+    return raw;
+}
+
+workflow ingest_kb_paper(
+    citekey: string,
+    published_at: string,
+    title: string,
+    title_zh: string,
+    arxiv_id: string,
+    url: string,
+    topics: string,
+    methods: string,
+    finding: string,
+    evidence_boundary: string,
+    author: string
+) -> string {
+    let raw = PaperRecord {
+        citekey: citekey,
+        published_at: published_at,
+        title: title,
+        title_zh: title_zh,
+        arxiv_id: arxiv_id,
+        url: url,
+        topics: topics,
+        methods: methods,
+        finding: finding,
+        evidence_boundary: evidence_boundary,
+        author: author
+    } @ Untrusted;
+    let verified = verify_kb_paper(raw);
+    let node = assert(ScholarMem.papers, verified);
+    print("KB_INGESTED:", node.@ref, citekey, published_at, node.@provenance);
+    return node.@ref;
+}

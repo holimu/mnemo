@@ -1,0 +1,130 @@
+// Scholar Assistant KB Workflow 3: Parallel Chronological Lineage + Tensions + Blind Witness<v, r> Merge
+
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory ScholarMem {
+    rule rules pinned = [
+        "全程使用中文撰写专业学术分析报告",
+        "严禁编造任何论文标题、citekey、arXiv 编号、发布日期、实验指标或未在记忆视图中出现的论文",
+        "必须严格依据每篇论文的 published_at 发布时间先后梳理演进脉络，明确指出后序工作如何继承、修正或质疑前序假设",
+        "必须如实保留每篇论文的证据边界（evidence_boundary）与跨论文张力，不得将有限基准结果夸大为无界递归加速"
+    ];
+    fact papers: PaperRecord key(citekey) {
+        citekey: string,
+        published_at: string,
+        title: string,
+        title_zh: string,
+        arxiv_id: string,
+        url: string,
+        topics: string,
+        methods: string,
+        finding: string,
+        evidence_boundary: string,
+        author: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    fact clusters: TopicCluster key(cluster_id) {
+        cluster_id: string,
+        theme: string,
+        summary: string,
+        author: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    lesson insights: ResearchLesson key(pattern) {
+        pattern: string,
+        advice: string
+    } half_life(14);
+    episode notes;
+}
+
+agent LineageHistorian reads [ScholarMem.rules, ScholarMem.papers] writes [ScholarMem.notes] effects [InvokeModel];
+agent ConflictAnalyst  reads [ScholarMem.rules, ScholarMem.papers] writes [ScholarMem.notes] effects [InvokeModel];
+agent BlindReviewer    reads [ScholarMem.rules, ScholarMem.papers] writes [ScholarMem.notes] effects [InvokeModel];
+
+tool write_file(path: string, content: string) -> bool caps [fs.rw];
+
+func blind_review<v, r>(
+    cand: Snapshot<v>,
+    rules: Pinned<r>
+) -> Witness<v, r> effects [InvokeModel] {
+    let ctx = view {
+        must:   rules,
+        facts:  ScholarMem.papers.active(),
+        strip:  ["author"],
+        budget: 48000
+    };
+    return BlindReviewer.verify(cand, ctx);
+}
+
+workflow lineage_report(
+    theme: string,
+    clustering_context: string,
+    total: Budget
+) -> bool effects [InvokeModel] {
+    let r0 = pin(ScholarMem.rules);
+    let ctx = view {
+        must:   r0,
+        facts:  ScholarMem.papers.active(),
+        strip:  ["author"],
+        budget: 48000
+    };
+    print("LINEAGE_VIEW_PAPERS:", ctx.fact_count, "TOKENS:", ctx.token_estimate);
+
+    let (b_chrono, b_conflict) = split(total, 0.5);
+
+    let chrono_prompt = "请围绕「" + theme + "」，严格基于记忆视图中的本地文献与以下聚类结果，撰写一份**按时间节点前后演进的研究脉络**（绝对不要写成平铺直叙的普通综述！必须突出时间先后与问题演化逻辑）：\n"
+        + "前序聚类参考：\n" + clustering_context + "\n\n"
+        + "撰写要求（中文 Markdown）：\n"
+        + "1. 先给出一张「时间节点演进总览表」（按 published_at 从早到晚串联关键里程碑节点：时间阶段 | 关键论文 published_at + citekey/arXiv | 当时要突破的核心瓶颈 | 引入的关键机制 | 遗留问题与证据边界）；\n"
+        + "2. 按时间先后划分 3~5 个演进阶段，逐阶段深度叙述“前序工作走到哪里卡住了 → 后序工作如何针对该瓶颈提出新机制 → 新机制又暴露出什么更深层问题”的因果演进链条；\n"
+        + "3. 每一处论断必须精准标注本地知识库中对应论文的发布日期、`citekey`、`arxiv_id` 与核心实证边界，严禁编造视图外论文或夸大结论；\n"
+        + "4. 结尾给出一条贯穿整个时间线的“主干演进公式/范式迁移总结”（例如优化对象、反馈信号、改进闭环层级如何随时间演进）。";
+
+    let tension_prompt = "请围绕「" + theme + "」，基于记忆视图中的本地文献与前序聚类结果，深度剖析**跨论文核心张力、证伪边界与未解瓶颈**（中文 Markdown）：\n"
+        + "前序聚类参考：\n" + clustering_context + "\n\n"
+        + "撰写要求：\n"
+        + "1. 提炼 4~6 组本地文献之间最尖锐的学术张力、反驳或前提修正（例如：内层任务变强 vs 外层递归点火未证实、小验证集复用过拟合 vs 泛化、元智能体可编辑性 vs 基准投毒漏洞传播、开放搜索创新孤岛 vs 跨分支共享、验证器共同演化失真等），每组张力必须列出对立或互补的具体论文（published_at + citekey + arXiv_id + 原文证据边界）；\n"
+        + "2. 汇总当前「" + theme + "」领域被这批文献共同揭示的 4 大硬瓶颈与判定真·递归自我改进（True RSI）的必要检验标准；\n"
+        + "3. 基于上述时间脉络与张力，提出 3 个有明确可证伪指标的下一阶段研究切入点（显式标注哪些属于已验证事实、哪些属于推演假设）。";
+
+    // Parallel isolated CoW sandboxes with affine split budgets
+    let (snap_chrono, snap_conflict) = parallel {
+        branch_chronology: using sb = sandbox(caps = [fs.rw, net.deny], budget = b_chrono) {
+            private let lens = "strict_chronological_evolution_lineage";
+            let draft_c = LineageHistorian.propose(ctx, chrono_prompt);
+            write_file("chronology.md", draft_c);
+            commit(sb)
+        },
+        branch_tensions: using sb = sandbox(caps = [fs.rw, net.deny], budget = b_conflict) {
+            private let lens = "cross_paper_tensions_and_falsification";
+            let draft_t = ConflictAnalyst.propose(ctx, tension_prompt);
+            write_file("tensions.md", draft_t);
+            commit(sb)
+        }
+    };
+
+    // Blind review both sandbox snapshots against pinned rules -> Witness<v1, r0> & Witness<v2, r0>
+    let proof_chrono = blind_review(snap_chrono, r0);
+    let proof_conflict = blind_review(snap_conflict, r0);
+
+    let merged_chrono = merge(base = ScholarMem, cand = snap_chrono, proof = proof_chrono);
+    let merged_conflict = merge(base = ScholarMem, cand = snap_conflict, proof = proof_conflict);
+
+    let chrono_text = snap_chrono.files["chronology.md"];
+    let tensions_text = snap_conflict.files["tensions.md"];
+
+    print("OPEN_SANDBOXES:", open_sandboxes());
+    print("WITNESS_CHRONO:", proof_chrono.verdict, proof_chrono.state_version, proof_chrono.rule_version, proof_chrono.state_hash, proof_chrono.rule_hash, merged_chrono);
+    print("WITNESS_TENSIONS:", proof_conflict.verdict, proof_conflict.state_version, proof_conflict.rule_version, proof_conflict.state_hash, proof_conflict.rule_hash, merged_conflict);
+    print("===CHRONOLOGY_START===");
+    print(chrono_text);
+    print("===CHRONOLOGY_END===");
+    print("===TENSIONS_START===");
+    print(tensions_text);
+    print("===TENSIONS_END===");
+    return merged_chrono && merged_conflict;
+}

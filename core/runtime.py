@@ -416,6 +416,7 @@ def create_provider(
     api_key: str | None = None,
     model: str | None = None,
     timeout: float = 60.0,
+    max_tokens: int = 1024,
 ) -> BaseModelProvider:
     """Factory creating either DeterministicOfflineProvider or OpenAICompatibleProvider."""
     name = provider_name.strip().lower()
@@ -427,6 +428,7 @@ def create_provider(
             api_key=api_key,
             model=model,
             timeout=timeout,
+            max_tokens=max_tokens,
         )
     raise MnemoRuntimeError(
         f"unknown model provider '{provider_name}'",

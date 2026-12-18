@@ -11,6 +11,7 @@ Orchestrates real Mnemo (.mn) workflows for:
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
@@ -21,6 +22,8 @@ APP_DIR = Path(__file__).resolve().parent
 REPO_ROOT = APP_DIR.parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
 
 from core.backends import SQLiteMemoryBackend
 from core.errors import MnemoError
@@ -28,6 +31,9 @@ from core.gc import SemanticGC
 from core.interpreter import resume_checkpoint, run_source
 from core.memgraph import MemoryGraph
 from core.runtime import create_provider
+from core.typechecker import check_source
+from html_report import render_lineage_html
+from kb_loader import load_local_kb
 
 
 WORKFLOWS_DIR = APP_DIR / "workflows"
@@ -54,6 +60,7 @@ def _build_provider(args: argparse.Namespace) -> Any:
         base_url=getattr(args, "base_url", None),
         model=getattr(args, "model", None),
         timeout=getattr(args, "timeout", 60.0),
+        max_tokens=getattr(args, "max_tokens", 1024),
     )
 
 
@@ -317,6 +324,206 @@ def cmd_conflicts(args: argparse.Namespace) -> int:
     return 0
 
 
+def _extract_tagged_block(prints: list[str], start_tag: str, end_tag: str) -> str:
+    collecting = False
+    lines: list[str] = []
+    for line in prints:
+        if line.strip() == start_tag:
+            collecting = True
+            continue
+        if line.strip() == end_tag:
+            collecting = False
+            continue
+        if collecting:
+            lines.append(line)
+    return "\n".join(lines).strip()
+
+
+def cmd_lineage(args: argparse.Namespace) -> int:
+    """End-to-end Mnemo pipeline: Local KB init -> Topic parse & Cluster -> Chronological Lineage -> HTML."""
+    wf_names = ("kb_ingest.mn", "topic_cluster.mn", "lineage_report.mn")
+    # 1. Static safety verification of all 3 Mnemo workflows before execution
+    try:
+        for wfn in wf_names:
+            wfp = WORKFLOWS_DIR / wfn
+            check_source(wfp.read_text(encoding="utf-8"), filename=str(wfp))
+    except MnemoError as err:
+        return _emit_error(err, as_json=args.json)
+
+    db_path, vault_path, _ = _paths(args.data_dir)
+    if args.fresh and db_path.exists():
+        db_path.unlink()
+
+    # 2. Load local Obsidian KB papers sorted strictly chronologically by published_at
+    kb_papers = load_local_kb(args.kb)
+    if not kb_papers:
+        print(f"No paper notes found under {args.kb}", file=sys.stderr)
+        return 2
+
+    # 3. Stage 1: Deterministic Mnemo KB ingestion via kb_ingest.mn (pure declassify -> assert)
+    existing_citekeys: set[str] = set()
+    if db_path.exists():
+        g_existing = MemoryGraph(SQLiteMemoryBackend(db_path))
+        existing_citekeys = {
+            str(n.payload.get("citekey"))
+            for n in g_existing.all_nodes()
+            if n.layer == "ScholarMem.papers" and n.status == "Active" and isinstance(n.payload, dict)
+        }
+
+    offline_provider = create_provider("offline")
+    ingested_count = 0
+    kb_wf_path = WORKFLOWS_DIR / "kb_ingest.mn"
+    kb_wf_src = kb_wf_path.read_text(encoding="utf-8")
+    for p in kb_papers:
+        if p.citekey in existing_citekeys:
+            continue
+        try:
+            run_source(
+                kb_wf_src,
+                filename=str(kb_wf_path),
+                entry_args=p.to_ingest_args(),
+                db_path=db_path,
+                vault_path=vault_path,
+                provider=offline_provider,
+                trace_enabled=False,
+            )
+            ingested_count += 1
+        except MnemoError as err:
+            return _emit_error(err, as_json=args.json)
+
+    # 4. Stage 2: Theme parsing & clustering via topic_cluster.mn
+    try:
+        provider = _build_provider(args)
+        res_cluster = _run_workflow(
+            "topic_cluster.mn",
+            entry_args={
+                "theme": args.theme,
+                "total": {"tokens": 64000, "calls": 16},
+            },
+            data_dir=args.data_dir,
+            provider=provider,
+            trace=True,
+        )
+    except MnemoError as err:
+        return _emit_error(err, as_json=args.json)
+
+    topic_parsing_raw = _extract_tagged_block(res_cluster.prints, "===TOPIC_PARSING_START===", "===TOPIC_PARSING_END===")
+    clustering_raw = _extract_tagged_block(res_cluster.prints, "===CLUSTERING_START===", "===CLUSTERING_END===")
+
+    # 5. Stage 3: Parallel chronological lineage + tensions + blind Witness<v, r> merge via lineage_report.mn
+    try:
+        res_lineage = _run_workflow(
+            "lineage_report.mn",
+            entry_args={
+                "theme": args.theme,
+                "clustering_context": clustering_raw,
+                "total": {"tokens": 64000, "calls": 16},
+            },
+            data_dir=args.data_dir,
+            provider=provider,
+            trace=True,
+        )
+    except MnemoError as err:
+        return _emit_error(err, as_json=args.json)
+
+    chronology_raw = _extract_tagged_block(res_lineage.prints, "===CHRONOLOGY_START===", "===CHRONOLOGY_END===")
+    tensions_raw = _extract_tagged_block(res_lineage.prints, "===TENSIONS_START===", "===TENSIONS_END===")
+
+    # Extract witness details from VM prints + provider verify call_log (zero modification)
+    verify_logs = [c for c in getattr(provider, "call_log", []) if c.method == "verify"]
+    witnesses: list[dict[str, Any]] = []
+    for idx, (prefix, branch_label) in enumerate(
+        [("WITNESS_CHRONO:", "branch_chronology (chronology.md)"), ("WITNESS_TENSIONS:", "branch_tensions (tensions.md)")]
+    ):
+        line = next((ln for ln in res_lineage.prints if ln.startswith(prefix)), "")
+        parts = line.split()
+        notes = ""
+        if idx < len(verify_logs) and isinstance(verify_logs[idx].response, dict):
+            notes = str(verify_logs[idx].response.get("notes", ""))
+        witnesses.append(
+            {
+                "branch": branch_label,
+                "verdict": parts[1] if len(parts) > 1 else "unknown",
+                "state_version": parts[2] if len(parts) > 2 else "",
+                "rule_version": parts[3] if len(parts) > 3 else "",
+                "state_hash": parts[4] if len(parts) > 4 else "",
+                "rule_hash": parts[5] if len(parts) > 5 else "",
+                "merged": parts[6] if len(parts) > 6 else "",
+                "notes": notes,
+            }
+        )
+
+    # Read final chronological paper catalog directly from SQLite MemoryGraph
+    final_graph = MemoryGraph(SQLiteMemoryBackend(db_path))
+    db_papers = [
+        n.payload
+        for n in final_graph.all_nodes()
+        if n.layer == "ScholarMem.papers" and n.status == "Active" and isinstance(n.payload, dict)
+    ]
+    db_papers.sort(key=lambda d: (str(d.get("published_at", "")), str(d.get("citekey", ""))))
+
+    combined_trace = list(res_cluster.trace) + list(res_lineage.trace)
+    model_used = (
+        getattr(provider, "_model", None)
+        or args.model
+        or ("DeterministicOfflineProvider" if args.provider == "offline" else "openai")
+    )
+    audit_metrics = {
+        "static_checks": f"PASS ({', '.join(wf_names)})",
+        "declassified_papers": len(db_papers),
+        "stripped_fields": ["author"],
+        "live_agent_calls": res_cluster.live_agent_calls + res_lineage.live_agent_calls,
+        "open_sandboxes": res_lineage.open_sandboxes,
+        "snapshot_hash": final_graph.snapshot_hash(),
+    }
+
+    html_text, raw_sha = render_lineage_html(
+        theme=args.theme,
+        kb_path=str(args.kb),
+        model_id=str(model_used),
+        generated_at=datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d %H:%M:%S %Z"),
+        papers=db_papers,
+        topic_parsing_raw=topic_parsing_raw,
+        clustering_raw=clustering_raw,
+        chronology_raw=chronology_raw,
+        tensions_raw=tensions_raw,
+        witnesses=witnesses,
+        trace_events=combined_trace,
+        audit_metrics=audit_metrics,
+    )
+
+    out_path = Path(args.output)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(html_text, encoding="utf-8")
+
+    summary = {
+        "ok": True,
+        "theme": args.theme,
+        "kb_path": str(args.kb),
+        "total_papers_in_memory": len(db_papers),
+        "newly_ingested": ingested_count,
+        "model": str(model_used),
+        "live_agent_calls": audit_metrics["live_agent_calls"],
+        "open_sandboxes": audit_metrics["open_sandboxes"],
+        "witnesses": witnesses,
+        "raw_outputs_sha256": raw_sha,
+        "output_html": str(out_path.resolve()),
+        "db": str(db_path.resolve()),
+        "vault": str(vault_path.resolve()),
+    }
+    if args.json:
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+    else:
+        print(f"Lineage HTML report generated: {out_path.resolve()}")
+        print(f"Papers in Mnemo memory graph:  {len(db_papers)} (newly ingested: {ingested_count})")
+        print(f"Model / Live agent calls:      {model_used} / {audit_metrics['live_agent_calls']}")
+        print(f"Open sandboxes after run:      {audit_metrics['open_sandboxes']}")
+        for w in witnesses:
+            print(f"  - {w['branch']}: verdict={w['verdict']} Witness<{w['state_version']},{w['rule_version']}> merged={w['merged']}")
+        print(f"Raw outputs SHA-256:           {raw_sha}")
+    return 0
+
+
 def cmd_gc(args: argparse.Namespace) -> int:
     db_path, vault_path, _ = _paths(args.data_dir)
     graph = MemoryGraph(SQLiteMemoryBackend(db_path))
@@ -411,6 +618,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_gc.add_argument("--threshold", type=float, default=0.25, help="Archive strength threshold")
     _add_common_flags(p_gc, with_provider=False)
     p_gc.set_defaults(func=cmd_gc)
+
+    p_lin = sub.add_parser(
+        "lineage",
+        help="Run full Local KB -> Topic Cluster -> Chronological Lineage -> HTML report pipeline",
+    )
+    p_lin.add_argument("--kb", required=True, help="Path to local Obsidian Markdown knowledge base")
+    p_lin.add_argument("--theme", required=True, help="Target research theme (e.g. 'RSI（递归自我改进）+ 智能体')")
+    p_lin.add_argument("--output", required=True, help="Destination path for generated Chinese HTML report")
+    p_lin.add_argument("--max-tokens", type=int, default=6144, help="Max output tokens per LLM call")
+    p_lin.add_argument("--fresh", action="store_true", help="Rebuild SQLite memory graph fresh from local KB")
+    _add_common_flags(p_lin)
+    p_lin.set_defaults(func=cmd_lineage)
 
     return parser
 
