@@ -40,8 +40,12 @@ Requires Python 3.10+ (runtime uses **Python standard library only**; `pytest` i
 # Type-check & static safety verification
 python3 mnemo.py check examples/01_memory_algebra.mn --json
 
-# Run a workflow with SQLite + MarkdownVault persistence
+# Run a workflow with SQLite + MarkdownVault persistence (deterministic offline by default)
 python3 mnemo.py run examples/01_memory_algebra.mn --db mem.sqlite --vault ./vault --trace
+
+# Run with an OpenAI-compatible endpoint (reads INTERN_BASE_URL / INTERN_API_KEY / INTERN_MODEL)
+python3 mnemo.py models
+python3 mnemo.py run examples/01_memory_algebra.mn --provider openai --model intern-s2
 
 # Suspend on human gate (exit code 3) and resume deterministically
 python3 mnemo.py run examples/04_durable_human_gate.mn --checkpoint ckpt.json
