@@ -1,0 +1,35 @@
+// Scholar Assistant Workflow 4: Paper Retraction (Anti-Zombie Tombstone) & Lesson Decay
+
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory ScholarMem {
+    rule rules pinned = [
+        "Never fabricate citations, paper IDs, metrics, or experimental results",
+        "Always distinguish verified paper findings from synthesis hypotheses",
+        "Flag conflicting experimental findings across papers instead of silently overwriting"
+    ];
+    fact claims: PaperClaim key(claim_key) {
+        claim_key: string,
+        paper_id: string,
+        finding: string,
+        metric: string,
+        author: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    lesson insights: ResearchLesson key(pattern) {
+        pattern: string,
+        advice: string
+    } half_life(14);
+    episode notes;
+}
+
+workflow retract_paper(node_id: string, reason: string, decay_steps: int) -> int {
+    retract(ScholarMem.claims, node_id, reason);
+    print("RETRACTED_NODE:", node_id, "REASON:", reason);
+    let archived = decay(ScholarMem.insights, steps = decay_steps);
+    print("DECAY_ARCHIVED_LESSONS:", archived);
+    return archived;
+}

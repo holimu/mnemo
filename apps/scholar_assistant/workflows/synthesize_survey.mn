@@ -1,0 +1,115 @@
+// Scholar Assistant Workflow 3: Dual-Perspective Parallel Survey, Human Approval Gate & Blind Witness Merge
+
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory ScholarMem {
+    rule rules pinned = [
+        "Never fabricate citations, paper IDs, metrics, or experimental results",
+        "Always distinguish verified paper findings from synthesis hypotheses",
+        "Flag conflicting experimental findings across papers instead of silently overwriting"
+    ];
+    fact claims: PaperClaim key(claim_key) {
+        claim_key: string,
+        paper_id: string,
+        finding: string,
+        metric: string,
+        author: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    lesson insights: ResearchLesson key(pattern) {
+        pattern: string,
+        advice: string
+    } half_life(14);
+    episode notes;
+}
+
+agent MethodSynthesizer    reads [ScholarMem.rules, ScholarMem.claims, ScholarMem.insights] writes [ScholarMem.notes] effects [InvokeModel];
+agent EmpiricalSynthesizer reads [ScholarMem.rules, ScholarMem.claims, ScholarMem.insights] writes [ScholarMem.notes] effects [InvokeModel];
+agent BlindReviewer        reads [ScholarMem.rules, ScholarMem.claims]                      writes [ScholarMem.notes] effects [InvokeModel];
+
+tool write_file(path: string, content: string) -> bool caps [fs.rw];
+
+func blind_review<v, r>(
+    cand: Snapshot<v>,
+    rules: Pinned<r>,
+    topic: string
+) -> Witness<v, r> effects [InvokeModel] {
+    let ctx = view {
+        must:   rules,
+        facts:  ScholarMem.claims.active(claim_key == topic),
+        strip:  ["author"],
+        budget: 2048
+    };
+    return BlindReviewer.verify(cand, ctx);
+}
+
+workflow synthesize_survey(topic: string, total: Budget) -> string effects [InvokeModel, AskHuman] {
+    let r0 = pin(ScholarMem.rules);
+    let base_ctx = view {
+        must:   r0,
+        facts:  ScholarMem.claims.active(claim_key == topic),
+        recall: ScholarMem.insights.query(topic, top_k = 3),
+        strip:  ["author"],
+        budget: 2048
+    };
+
+    let (b_method, b_empirical) = split(total, 0.5);
+
+    // Dual-branch isolated synthesis inside independent CoW sandboxes
+    let (snap_method, snap_empirical) = parallel {
+        branch_method: using sb = sandbox(caps = [fs.rw, net.deny], budget = b_method) {
+            private let lens = "methodology_and_architecture_evolution";
+            let draft_m = MethodSynthesizer.propose(base_ctx, "Survey methodology evolution for " + topic);
+            write_file("survey_draft.md", draft_m);
+            commit(sb)
+        },
+        branch_empirical: using sb = sandbox(caps = [fs.rw, net.deny], budget = b_empirical) {
+            private let lens = "empirical_tradeoffs_and_contradictions";
+            let draft_e = EmpiricalSynthesizer.propose(base_ctx, "Survey empirical trade-offs and conflicts for " + topic);
+            write_file("survey_draft.md", draft_e);
+            commit(sb)
+        }
+    };
+
+    // Strip branch identities before asking the researcher to pick a direction
+    let comparison = diff(snap_method, snap_empirical, strip_identity = true);
+
+    // Durable suspension point (exit code 3 -> checkpoint.json).
+    // On resume, neither MethodSynthesizer nor EmpiricalSynthesizer is invoked again!
+    let decision = perform AskHuman(comparison);
+
+    if decision.choice == "branch_method" {
+        let proof_m = blind_review(snap_method, r0, topic);
+        let merged_m = merge(base = ScholarMem, cand = snap_method, proof = proof_m);
+        assert(
+            ScholarMem.claims,
+            PaperClaim {
+                claim_key: "survey:" + topic,
+                paper_id: "SURVEY-METHOD",
+                finding: "Approved methodology-focused synthesis for " + topic,
+                metric: "blind_reviewed",
+                author: "human_researcher"
+            } @ Trusted
+        );
+        print("SURVEY_APPROVED: branch_method MERGED:", merged_m);
+        return "branch_method";
+    } else {
+        let proof_e = blind_review(snap_empirical, r0, topic);
+        let merged_e = merge(base = ScholarMem, cand = snap_empirical, proof = proof_e);
+        assert(
+            ScholarMem.claims,
+            PaperClaim {
+                claim_key: "survey:" + topic,
+                paper_id: "SURVEY-EMPIRICAL",
+                finding: "Approved empirical-conflict synthesis for " + topic,
+                metric: "blind_reviewed",
+                author: "human_researcher"
+            } @ Trusted
+        );
+        print("SURVEY_APPROVED: branch_empirical MERGED:", merged_e);
+        return "branch_empirical";
+    }
+}

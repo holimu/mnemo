@@ -56,6 +56,10 @@ python3 mnemo.py inspect-mem mem.sqlite --graph
 python3 mnemo.py gc mem.sqlite --decay-steps 1
 ```
 
+## Applications Built with Mnemo
+
+- **[Scholar Assistant](apps/scholar_assistant/README.md)**: A zero-dependency scientific literature research assistant powered by 4 statically verified `.mn` workflows (`ingest_paper.mn`, `ask_question.mn`, `synthesize_survey.mn`, `retract_paper.mn`), featuring automatic cross-paper contradiction tracking, blind-review `Witness<v, r>` survey synthesis, durable human approval gates, anti-zombie paper retraction, and SQLite + Markdown Vault persistence.
+
 ## Development & Specification
 
 See [TASK_SPEC.md](TASK_SPEC.md) for the complete specification and [docs/Mnemo_语言参考手册.md](docs/Mnemo_语言参考手册.md) for the full language reference manual.
