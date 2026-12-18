@@ -250,7 +250,7 @@
   \centering
   \vspace*{2.2cm}
   {\Huge\bfseries\sffamily\color{MnBlue} Mnemo 多智能体编程语言}\\[0.5cm]
-  {\Large\sffamily 以记忆为核心的原生多智能体语言设计与实现报告}\\[0.35cm]
+  {\Large\sffamily 以记忆为核心的多智能体编程语言设计与实现报告}\\[0.35cm]
   {\normalsize\color{MnGray} Mnemo: A Memory-First Programming Language Specification \& Runtime Implementation}
 
   \vspace{1.6cm}
@@ -258,7 +258,7 @@
     \toprule
     \textbf{语言版本} & Mnemo v1.1（源文件扩展名 \code{.mn}） \\
     \textbf{实现约束} & Python 3.10+ 纯标准库编译器与虚拟机（零第三方运行时依赖） \\
-    \textbf{核心范式} & 认识论记忆图 $\cdot$ 非放大血缘格 $\cdot$ 仿射/借用预算 $\cdot$ 版本见证 $\cdot$ 可挂起效应 \\
+    \textbf{核心范式} & 分层记忆图 $\cdot$ 可信度安全格 $\cdot$ 预算所有权 $\cdot$ 审查凭证 $\cdot$ 可挂起效应 \\
     \textbf{报告范围} & 语言设计背景、词法/语法/指称语义、编译器与运行时实现、运行实例与源码附录 \\
     \bottomrule
   \end{tabular}
@@ -282,19 +282,19 @@
 
 \subsection{背景与设计驱动}
 
-随着大语言模型（LLM）与自主多智能体系统（Multi-Agent Systems, MAS）逐步进入软件工程、科研文献分析、运维应急与企业合规审批等长周期任务，程序的基本计算单元已经从传统的“CPU 确定性指令流”演进为“\textbf{模型推理 + 工具沙箱 + 长期记忆演化 + 人工审批协同}”。
+随着大语言模型（LLM）与自主多智能体系统（Multi-Agent Systems, MAS）逐步进入软件工程、科研文献分析、运维应急与企业合规审批等长周期任务，程序的基本运行形态已经从传统的“CPU 顺序指令流”转变为“\textbf{模型推理 + 沙箱工具执行 + 长期记忆管理 + 人工审批协同}”。
 
-然而，当前工业界与学术界开发多智能体应用几乎全部停留在通用脚本语言（尤其是 Python）之上的第三方编排框架或记忆中间件层，例如开源工作流图框架 \textbf{LangGraph}~\cite{langgraph}、多角色对话框架 \textbf{AutoGen}~\cite{autogen} 与 \textbf{CrewAI}~\cite{crewai}，开源记忆中间件 \textbf{Mem0}~\cite{mem0} 与 \textbf{Letta (MemGPT)}~\cite{memgpt}，以及面向提示词编程与推理加速的 \textbf{DSPy}~\cite{dspy} 与 \textbf{SGLang}~\cite{sglang}。这些开源生态极大降低了搭建智能体原型的门槛，但因为宿主语言（Python）缺乏针对“记忆信任度、并发隐私隔离、资源预算守恒与断点续跑”的一等类型系统与编译器约束，实际生产系统反复暴露出五类难以靠框架层补丁根治的工程痛点：
+然而，当前工业界与学术界开发多智能体应用几乎全部停留在通用脚本语言（尤其是 Python）之上的第三方编排框架或记忆中间件层，例如开源工作流图框架 \textbf{LangGraph}~\cite{langgraph}、多角色对话框架 \textbf{AutoGen}~\cite{autogen} 与 \textbf{CrewAI}~\cite{crewai}，开源记忆中间件 \textbf{Mem0}~\cite{mem0} 与 \textbf{Letta (MemGPT)}~\cite{memgpt}，以及面向提示词编程与推理加速的 \textbf{DSPy}~\cite{dspy} 与 \textbf{SGLang}~\cite{sglang}。这些开源生态极大降低了搭建智能体原型的门槛，但由于宿主语言（Python）缺乏针对“记忆可信度、并发隐私隔离、资源预算守恒与断点续跑”的类型系统与编译器约束，实际工程中经常出现五类难以靠框架层补丁彻底解决的问题：
 
 \begin{enumerate}[leftmargin=2em]
-  \item \textbf{摘要压缩导致规则遗忘与“谣言洗白”}：长对话超过上下文窗口时必须调用模型做摘要（Compaction）。在通用语言中，摘要结果只是普通 \code{str}：一方面安全红线很容易在截断或改写中被丢弃；另一方面，来自外部网页或恶意用户的不可信文本（\code{@Untrusted}）只要经过一次模型转述，其来源标记便彻底消失，极易被误当成高可信知识写入长期记忆库，诱发间接提示注入持久化。
-  \item \textbf{知识更新混乱与“废止规定诈尸复活”}：基于向量检索的记忆中间件擅长模糊召回，但缺乏带逻辑主键与墓碑（Tombstone）的版本图代数。当一条过时或违法的旧规则被人工删掉后，历史聊天轨迹在夜间总结（Distillation）时仍可能把旧说法重新提取写回知识库。
-  \item \textbf{多租户与多分支并行串话}：多个智能体共享同一个 Python 状态字典或工作目录时，极易发生并行探索分支互相读取私有草稿，或在多租户场景下因为漏写一行权限判断就把客户 A 的合同条款拼进客户 B 或未登录访客的提示词中。
-  \item \textbf{沙箱泄漏、预算双花与“带病合并”}：当并行修复代码的某个智能体中途失败崩溃时，常遗留未销毁的临时目录或未退回的 Token 额度；更隐蔽的是，若候选补丁在通过审查后又被意外改写，普通脚本无法在编译期阻止程序拿着旧审查结论合并新代码。
-  \item \textbf{人工审批挂起导致重复扣费}：遇到高风险决策暂停等待人类审批时，普通脚本无法跨进程序列化续延；即便借助外部状态机框架，一旦节点内部包含多次大模型调用，进程重启恢复时极易重复触发挂起前的昂贵推理调用。
+  \item \textbf{摘要压缩导致规则遗忘与可信度污染}：长对话超过上下文窗口时必须调用模型做摘要（Compaction）。在通用语言中，摘要结果只是普通 \code{str}：一方面系统必选规则很容易在截断或改写中被丢弃；另一方面，来自外部网页或恶意用户的不可信文本（\code{@Untrusted}）只要经过一次模型转述，其来源可信度标记就会丢失，极易被误当成高可信知识写入长期记忆库，造成可信度污染或间接提示注入持久化。
+  \item \textbf{知识更新冲突与已废弃规定重新回流}：基于向量检索的记忆中间件擅长模糊召回，但缺乏带逻辑主键与禁止项记录的版本管理机制。当一条过时或违规的旧规定被人工废弃后，历史聊天记录在后续做经验提炼（Distillation）时，仍可能把旧说法重新提取并写回知识库。
+  \item \textbf{多租户与并行分支数据串话}：多个智能体共享同一个 Python 状态字典或工作目录时，容易出现并行分支互相读取私有草稿，或在多租户场景下因为漏写一行权限判断，就把客户 A 的合同条款拼进客户 B 或未登录访客的提示词中。
+  \item \textbf{沙箱泄漏、预算重复分配与审查后代码被篡改}：当并行修复代码的某个智能体中途失败退出时，常遗留未清理的临时目录或未退回的 Token 额度；更隐蔽的是，如果候选补丁在通过审查后又被改写，普通脚本无法在编译期阻止程序拿着旧审查结论去合并新代码。
+  \item \textbf{人工审批暂停导致恢复时重复调用}：遇到高风险决策需要暂停等待人工审批时，普通脚本无法跨进程保存现场并恢复执行；即便借助外部状态机框架，只要节点内部包含多次大模型调用，进程重启恢复时就容易重复触发暂停前已经执行过的推理调用。
 \end{enumerate}
 
-借鉴编程语言理论中已得到广泛验证的机制——\textbf{Jif / JFlow}~\cite{jif} 的安全格信息流控制、\textbf{Rust}~\cite{rust} 的仿射所有权与词法作用域资源管理，以及 \textbf{Koka}~\cite{koka} 的代数效应类型系统——我们设计并实现了一门面向多智能体与 AI 原生开发的底层语言 \textbf{Mnemo}（源文件扩展名 \code{.mn}）。Mnemo 的核心设计哲学非常直接：\textbf{记忆（Memory）是一等受管理资产，而不是散落的字符串；静态编译器是防止多智能体犯低级高危错误的零 Token 成本护栏}。
+借鉴编程语言理论中已得到广泛验证的机制——\textbf{Jif / JFlow}~\cite{jif} 的信息流安全格、\textbf{Rust}~\cite{rust} 的资源所有权与词法作用域管理，以及 \textbf{Koka}~\cite{koka} 的代数效应类型系统——我们设计并实现了一门面向多智能体开发的编程语言 \textbf{Mnemo}（源文件扩展名 \code{.mn}）。Mnemo 的设计思路很直接：\textbf{把记忆作为语言内建的数据结构统一管理，而不是散落拼接的字符串；把高危安全检查前移到编译期，在调用模型之前就拦住低级错误}。
 
 表~\ref{tab:comparison} 从六个工程维度将 Mnemo 与主流开源多智能体编排框架、开源记忆中间件及开源 LLM 编程框架进行横向对比。
 
@@ -308,17 +308,17 @@
     \toprule
     \textbf{工程维度} & \textbf{LangGraph / AutoGen / CrewAI} & \textbf{Mem0 / Letta (MemGPT)} & \textbf{DSPy / SGLang} & \textbf{Mnemo (v1.1)} \\
     \midrule
-    记忆抽象与更新 & Python 状态字典与手工 Prompt 拼接 & 向量检索 / 分页上下文块 & 提示词签名与模板参数 & 四层认识论记忆图 + 强类型 Schema + 逻辑主键 \code{key} \\
-    防谣言洗白 & 无内建信息流追踪 & 无编译期来源校验 & 无血缘安全格 & 安全格 + \code{compact} 非放大静态拦截 + 纯 \code{declassify} \\
-    遗忘防“诈尸” & 应用层手写删除逻辑 & 向量删除，难防轨迹重写 & 无长期记忆生命周期 & \code{supersede}/\code{retract} 墓碑表 + \code{distill} 自动跳过 \\
-    多租户与盲审 & 手写字段过滤与鉴权判断 & 运行时元数据过滤 & 手工构造模板 & 声明式 \code{view} 静态校验 \code{strip} + 未认证空视图降级 \\
-    并发隔离与预算 & 共享状态，靠限流兜底 & 无预算所有权类型 & 运行时并发调度 & \code{parallel} 区域隔离 + RAII 沙箱 + 仿射/借用预算守恒 \\
-    审批挂起与见证 & 外部图节点 Checkpointer & 依赖外部持久服务 & 同步流式调用为主 & 代数效应 \code{perform AskHuman} 零重复重放 + \code{Witness<v,r>} \\
+    记忆抽象与更新 & Python 状态字典与手工 Prompt 拼接 & 向量检索 / 分页上下文块 & 提示词签名与模板参数 & 分层记忆图（规则/事实/经验/日志）+ 强类型 Schema + 逻辑主键 \code{key} \\
+    防可信度污染 & 无内建信息流追踪 & 无编译期来源校验 & 无可信度安全格 & 信任格 + \code{compact} 防虚抬静态拦截 + 纯校验函数 \code{declassify} \\
+    废弃项防回流 & 应用层手写删除逻辑 & 向量删除，难防历史重写 & 无长期记忆生命周期 & \code{supersede}/\code{retract} 禁止项列表 + \code{distill} 自动跳过 \\
+    多租户与匿名评审 & 手写字段过滤与鉴权判断 & 运行时元数据过滤 & 手工构造模板 & 声明式 \code{view} 静态校验 \code{strip} + 未认证默认返回空视图 \\
+    并发隔离与预算 & 共享状态，靠限流兜底 & 无预算所有权类型 & 运行时并发调度 & \code{parallel} 区域隔离 + 作用域自动回收沙箱 + 防重复分配预算 \\
+    审批暂停与凭证 & 外部图节点 Checkpointer & 依赖外部持久服务 & 同步流式调用为主 & 代数效应 \code{perform AskHuman} 零重复重放 + 审查凭证 \code{Witness<v,r>} \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-在工程实现上，Mnemo 采用“核心语言与静态验证前端（Layer 1）+ 记忆图与可挂起虚拟机微内核（Layer 2）+ 可插拔存储与模型驱动（Layer 3）”的三层架构（图~\ref{fig:arch}）。整个编译器与运行时核心（\code{mnemo.py} 与 \code{core/}）严格仅使用 Python 3.10+ 标准库，零第三方运行时依赖，默认提供离线确定性模拟后端用于稳定测试，同时内建零依赖的 OpenAI 兼容协议驱动以直接接入真实大模型。
+在工程实现上，Mnemo 采用“核心语言与静态验证前端（Layer 1）+ 记忆图与可挂起运行时内核（Layer 2）+ 可插拔存储与模型驱动（Layer 3）”的三层架构（图~\ref{fig:arch}）。整个编译器与运行时核心（\code{mnemo.py} 与 \code{core/}）严格仅使用 Python 3.10+ 标准库，零第三方运行时依赖，默认提供离线确定性模拟后端用于稳定测试，同时内建零依赖的 OpenAI 兼容协议驱动以直接接入真实大模型。
 
 \begin{figure}[htbp]
   \centering
@@ -336,41 +336,41 @@
       \code{ModelProvider}（DeterministicOffline / OpenAI 兼容协议）\quad$|$\quad \code{EffectHandler}（CLI / JSON / Checkpoint-Resume）
     };
     \node[layer=MnBlue, below=of L3] (L2) {
-      {\bfseries\sffamily\small Layer 2：版本化记忆图与可挂起虚拟机微内核（Mnemo VM）}\\[2pt]
-      内容寻址版本图（\code{memgraph.py}）\quad$|$\quad 带外血缘与短句柄投影（\code{view}）\quad$|$\quad RAII 沙箱与预算守恒\\
-      保真压缩器（\code{compact}）\quad$|$\quad 词法路径效应重放日志（\code{effects.py}）\quad$|$\quad 语义垃圾回收（\code{gc.py}）
+      {\bfseries\sffamily\small Layer 2：版本化记忆图与可挂起运行时内核（Mnemo VM）}\\[2pt]
+      内容寻址版本图（\code{memgraph.py}）\quad$|$\quad 独立元数据与短编号视图（\code{view}）\quad$|$\quad 作用域沙箱与预算守恒\\
+      受控摘要压缩（\code{compact}）\quad$|$\quad 确定性调用日志重放（\code{effects.py}）\quad$|$\quad 过期清理与冲突检查（\code{gc.py}）
     };
     \node[layer=MnPurple, below=of L2] (L1) {
       {\bfseries\sffamily\small Layer 1：核心语言前端与静态安全检查器（Core PL Frontend）}\\[2pt]
       统一正则词法器与 LL(1) 递归下降解析器（\code{tokens.py} / \code{lexer.py} / \code{parser.py}）\\
-      记忆 Schema 校验 $\cdot$ 区域隔离 $\cdot$ 非放大血缘格 $\cdot$ 仿射/借用预算 $\cdot$ 版本见证 \code{Witness<v,r>} $\cdot$ 代数效应检查
+      记忆 Schema 校验 $\cdot$ 区域隔离 $\cdot$ 可信度安全格 $\cdot$ 预算所有权 $\cdot$ 审查凭证 \code{Witness<v,r>} $\cdot$ 代数效应检查
     };
     \draw[arr] (L1.north) -- (L2.south);
     \draw[arr] (L2.north) -- (L3.south);
   \end{tikzpicture}
-  \caption{Mnemo 三层合成系统架构}
+  \caption{Mnemo 三层系统架构}
   \label{fig:arch}
 \end{figure}
 
 \subsection{语言特性}
 
-\paragraph{四层结构化认识论记忆与变更代数}
-Mnemo 将记忆按认识论职责内建为四个一等层级：\code{rule}（默认 \code{pinned} 的强制安全红线，压缩与截断时永不丢弃）、\code{fact}（带强类型字段、逻辑主键 \code{key(...)} 与准入守卫 \code{on\_write} 的结构化事实）、\code{lesson}（带衰减半衰期 \code{half\_life} 的沉淀经验）与 \code{episode}（短期工作轨迹）。配合 \code{assert}（写入并自动建立同键冲突边）、\code{supersede}（版本替代）、\code{retract}（墓碑化遗忘）、\code{distill}（跳过墓碑键的经验蒸馏）与 \code{decay}（指数衰减归档），把原本散落在应用层的复杂知识治理逻辑收束为确定性的语言原语。
+\paragraph{四类分层记忆与精确变更操作}
+Mnemo 将记忆按工程用途内建为四个独立层级：\code{rule}（默认 \code{pinned} 的强约束规则，压缩与截断时不会丢失）、\code{fact}（带强类型字段、逻辑主键 \code{key(...)} 与写入前校验 \code{on\_write} 的结构化事实）、\code{lesson}（带过期半衰期 \code{half\_life} 的历史经验）与 \code{episode}（短期任务对话记录）。配合 \code{assert}（写入并自动记录同主键冲突）、\code{supersede}（用新版本替代旧记录）、\code{retract}（废弃记录并登记到禁止项列表）、\code{distill}（从历史记录提炼经验并自动跳过已废弃项）与 \code{decay}（按时间衰减归档过时经验），把原本散落在应用层的复杂知识治理逻辑统一为确定性的语言原语。
 
-\paragraph{带外血缘安全格与防洗白压缩}
-每条记忆与每个运行期值都在带外字段中隐式携带信任血缘标签（默认格 \code{Trusted < Verified < Empirical < Untrusted}，支持 \code{lattice} 自定义）。程序可在控制流与守卫中通过 \code{item.@provenance} 审计来源，但通过 \code{view} 渲染给模型时元数据绝不污染上下文。执行 \code{compact(ep) preserving [R]} 时，编译器静态强制两项约束：（1）必须保留作用域内全部 \code{pinned} 规则；（2）压缩输出血缘为全部输入血缘的最小上界（上确界），严禁将 \code{@Untrusted} 摘要洗白为 \code{@Verified}；信任提升必须经由禁止调用任何智能体或副作用的纯确定性 \code{declassify} 守卫。
+\paragraph{可信度安全格与防摘要污染}
+每条记忆与每个运行期值都在独立元数据中隐式携带来源可信等级（默认格 \code{Trusted < Verified < Empirical < Untrusted}，支持用 \code{lattice} 自定义）。程序可在条件判断与写入校验中通过 \code{item.@provenance} 读取来源等级，但通过 \code{view} 渲染给模型时，这些内部元数据不会混入提示词正文。执行 \code{compact(ep) preserving [R]} 做摘要压缩时，编译器静态强制两项约束：（1）必须保留作用域内全部 \code{pinned} 必选规则；（2）压缩输出的可信等级取所有输入可信等级的上界（即不会高于最不可信的输入），禁止将 \code{@Untrusted} 外部内容经摘要误标为 \code{@Verified}；如需提升可信等级，必须经过禁止调用任何智能体或产生副作用的纯规则校验函数 \code{declassify}。
 
-\paragraph{声明式受控上下文视图与多租户盲审}
-开发者无需手写脆弱的 Prompt 字符串拼接，而是通过 \code{view \{ must, facts, recall, tenant, strip, budget \}} 声明上下文结构：必选铁律不受 Token 预算截断；\code{strip} 列表在编译期校验字段存在性并在运行期剥离作者等偏见字段实现盲审；\code{tenant(caller)} 对未认证访客自动降级为空视图（Fail-Closed），从语法层杜绝跨租户信息泄露。
+\paragraph{声明式上下文视图、多租户隔离与匿名评审}
+开发者无需手写脆弱的 Prompt 字符串拼接，而是通过 \code{view \{ must, facts, recall, tenant, strip, budget \}} 声明上下文结构：必选规则不受 Token 预算截断；\code{strip} 列表在编译期检查字段是否存在，并在运行期自动移除作者等敏感字段以实现匿名评审；\code{tenant(caller)} 采用默认安全策略，未认证访客自动返回空视图，从语法层避免跨租户数据泄露。
 
-\paragraph{作用域写时复制沙箱与仿射/借用预算守恒}
-\code{using sb = sandbox(caps = [...], budget = b) \{ ... \}} 将沙箱句柄严格绑定在词法作用域内（逃逸报编译错误），静态核验工具调用是否超出能力子集（如 \code{fs.ro} 沙箱禁止调用 \code{fs.rw} 工具），并在正常结束、分支 \code{abort} 或审批挂起时自动回收（活跃沙箱数归零）。\code{Budget} 为仿射资源：\code{split} 消耗原绑定防止预算双花；\code{using sub = carve(b, tokens=..., calls=...)} 在块内冻结父预算，退出时自动退回未消耗余额。
+\paragraph{作用域写时复制沙箱与防重复分配预算}
+\code{using sb = sandbox(caps = [...], budget = b) \{ ... \}} 将沙箱句柄严格绑定在词法作用域内（逃逸出块会报编译错误），静态核验工具调用是否超出允许的能力集合（例如 \code{fs.ro} 沙箱禁止调用 \code{fs.rw} 工具），并在正常结束、分支 \code{abort} 或审批暂停时自动回收（活跃沙箱数归零）。\code{Budget} 采用一次性所有权机制（即编程语言理论中的仿射类型）：\code{split} 拆分预算后会消耗原变量，在编译期防止预算被重复分配；\code{using sub = carve(b, tokens=..., calls=...)} 在块内临时借出额度并冻结父预算，退出作用域时自动退回未用完的余额。
 
-\paragraph{单层版本多态与双校验见证}
-\code{fork}、\code{commit} 与 \code{pin} 为代码/记忆快照和规则集分配新鲜不可变版本符号（如 \code{v1, r0}），支持单层版本参数函数 \code{func blind\_audit<v, r>(...)} 复用审校流程。合入原语 \code{merge(base, cand, proof)} 在编译期核验快照版本与见证 \code{Witness<v, r>} 完全一致（防审后偷改代码），并在运行期复核 SHA-256 内容哈希。
+\paragraph{版本绑定与双校验审查凭证}
+\code{fork}、\code{commit} 与 \code{pin} 为代码/记忆快照和规则集分配新鲜不可变的版本标识（如 \code{v1, r0}），支持带版本参数的函数 \code{func blind\_audit<v, r>(...)} 复用审查流程。合入操作 \code{merge(base, cand, proof)} 在编译期核对快照版本与审查凭证 \code{Witness<v, r>} 是否完全一致（防止审查通过后代码又被修改），并在运行期再次核对 SHA-256 内容哈希。
 
-\paragraph{代数效应与词法路径零重复重放}
-函数与工作流须显式声明 \code{effects [InvokeModel, AskHuman]}。遇到 \code{perform AskHuman(diff)} 时，VM 关闭沙箱、将词法路径键索引的外部调用日志持久化至 \code{checkpoint.json} 并以退出码 \code{3} 退出；跨进程 \code{resume} 注入人类决策后确定性重放，挂起前已完成的智能体调用 100\% 命中缓存，实现零重复计费与结果零漂移。
+\paragraph{代数效应与断点零重复恢复}
+函数与工作流须显式声明 \code{effects [InvokeModel, AskHuman]}。遇到 \code{perform AskHuman(diff)} 时，VM 关闭沙箱、将按调用路径索引的外部调用日志持久化至 \code{checkpoint.json} 并以退出码 \code{3} 暂停退出；跨进程 \code{resume} 注入人工决策后确定性重放，暂停前已完成的模型调用 100\% 命中缓存，不会重复计费，也不会因模型波动改变历史结果。
 
 % ============================================================================
 % 2 语言的词法、语法、语义规格说明
@@ -381,9 +381,9 @@ Mnemo 将记忆按认识论职责内建为四个一等层级：\code{rule}（默
 
 \subsubsection{示例}
 
-下面是一段 30 余行即可读懂的 Mnemo 入门程序：定义智能客服记忆空间 \code{SupportMem}（含两条不可丢失的安全红线、一条带准入校验的 FAQ 事实表与短期对话轨迹），在向客服模型构造上下文视图时自动剥离编辑者字段，并在压缩对话日志时强制保留公司红线。
+下面是一段 30 余行即可读懂的 Mnemo 入门程序：定义智能客服记忆空间 \code{SupportMem}（含两条不可丢失的核心规则、一条带写入校验的 FAQ 事实表与短期对话记录），在向客服模型构造上下文视图时自动隐藏编辑者字段，并在压缩对话日志时强制保留公司核心规则。
 
-\begin{lstlisting}[style=mnemoStyle,caption={入门示例：带安全红线保护与盲审视图的智能客服工作流}]
+\begin{lstlisting}[style=mnemoStyle,caption={入门示例：带核心规则保护与匿名视图的智能客服工作流}]
 lattice Trust {
     Trusted < Verified < Empirical < Untrusted;
 }
@@ -442,12 +442,12 @@ return, print                                          # 结构与控制流关�
 memory, private, tenant                                # 记忆空间与区域修饰符 (3)
 view, compact, preserving, assert, supersede, retract  # 记忆视图与变更代数 (6)
 lattice, agent, tool, workflow, using, sandbox,
-parallel, effects, perform, declassify, requires       # 多智能体、沙箱、守卫与效应 (11)
+parallel, effects, perform, declassify, requires       # 多智能体、沙箱、校验与效应 (11)
 
 +  -  *  /                                             # 算术运算符 (+ 兼字符串拼接)
-<  <=  >  >=  ==  !=                                   # 比较与血缘格偏序运算符
+<  <=  >  >=  ==  !=                                   # 比较与可信等级偏序运算符
 &&  ||  !                                              # 短路逻辑运算符
-@  .@  ->  =                                           # 血缘标注、带外属性、返回箭头、赋值
+@  .@  ->  =                                           # 可信度标注、元属性访问、返回箭头、赋值
 \end{lstlisting}
 
 \subsubsection{标识符和字面量}
@@ -463,7 +463,7 @@ parallel, effects, perform, declassify, requires       # 多智能体、沙箱�
 
 \subsubsection{词法设计}
 
-词法分析器将全部 34 条正则表达式规则按确定优先级编译为统一正则引擎，自上而下进行最长前缀匹配。特别地，带外元属性访问符 \code{DOT\_AT}（\code{.@}）排在 \code{DOT}（\code{.}）与 \code{AT}（\code{@}）之前，确保 \code{item.@provenance} 与血缘标注 \code{expr @ Verified} 绝无歧义；\code{FLOAT} 排在 \code{INT} 之前。完整词法规则如表~\ref{tab:lex-rules} 所示。
+词法分析器将全部 34 条正则表达式规则按确定优先级编译为统一正则引擎，自上而下进行最长前缀匹配。特别地，元属性访问符 \code{DOT\_AT}（\code{.@}）排在 \code{DOT}（\code{.}）与 \code{AT}（\code{@}）之前，确保 \code{item.@provenance} 与可信度标注 \code{expr @ Verified} 不会产生歧义；\code{FLOAT} 排在 \code{INT} 之前。完整词法规则如表~\ref{tab:lex-rules} 所示。
 
 \begin{table}[htbp]
   \centering
@@ -481,12 +481,12 @@ parallel, effects, perform, declassify, requires       # 多智能体、沙箱�
     4 & \code{FLOAT} & \verb|\d+\.\d+| & 浮点数字面量 \\
     5 & \code{INT} & \verb|\d+| & 整数字面量 \\
     6 & \code{STRING} & \verb!"(?:\\.|[^"\\])*"! & 字符串字面量（支持反转义） \\
-    7 & \code{DOT\_AT} & \verb|\.@| & 带外元属性访问符（\code{.@}） \\
+    7 & \code{DOT\_AT} & \verb|\.@| & 元属性访问符（\code{.@}） \\
     8 & \code{ARROW} & \verb|->| & 返回类型箭头 \\
     9--12 & \code{EQ / NEQ / LTE / GTE} & \verb|==|, \verb|!=|, \verb|<=|, \verb|>=| & 相等与偏序比较运算符 \\
     13--14 & \code{AND / OR} & \verb|&&|, \verb+\|\|+ & 短路逻辑与 / 或 \\
     15--20 & 括号类（6 条） & \verb|\( \) \{ \} \[ \]| & 圆括号、花括号、方括号 \\
-    21--25 & 分隔与访问（5 条） & \verb|,|, \verb|:|, \verb|;|, \verb|\.|, \verb|@| & 逗号、冒号、分号、点号、血缘标注符 \\
+    21--25 & 分隔与访问（5 条） & \verb|,|, \verb|:|, \verb|;|, \verb|\.|, \verb|@| & 逗号、冒号、分号、点号、可信度标注符 \\
     26--33 & 单字符运算符（8 条） & \verb|< > = ! + - * /| & 比较/版本尖括号、赋值、逻辑非、四则 \\
     34 & \code{IDENT} & \verb|[A-Za-z_][A-Za-z0-9_]*| & 标识符（查 36 保留字表分流） \\
     \bottomrule
@@ -600,27 +600,27 @@ region_mod      ::= "global" | "shared" | "tenant" | "private" ;
 
 \subsubsection{语义域}
 
-\paragraph{基本值域与带外血缘值域}
-Mnemo 运行期每个值均由“净载荷值 + 带外血缘标签 + 元数据字典”三元组构成：
+\paragraph{基本值域与带元信息的值域}
+Mnemo 运行期每个值均由“正文值 + 可信等级标签 + 独立元数据字典”三元组构成：
 \begin{align*}
   \dom{Value} &= \dom{Int} + \dom{Float} + \dom{Bool} + \dom{String} + \dom{List}(\dom{Value}) + \dom{Record} \\
               &\quad + \dom{View} + \dom{Snapshot} + \dom{Pinned} + \dom{Witness} + \dom{Budget} + \dom{Sandbox} + \dom{Principal} + \dom{NodeRef} \\
   \dom{RuntimeVal} &= \dom{Value} \times \mathcal{L} \times \dom{Meta}, \qquad \dom{Meta} = \dom{Identifier} \rightharpoonup \dom{Value}
 \end{align*}
 
-\paragraph{血缘安全格域}
-安全格 $(\mathcal{L}, \sqsubseteq, \bot, \sqcup)$ 为有限并半格（Join-Semilattice）：边关系无环（DAG）、存在唯一底元 $\bot$（最高可信度），且任意两标签存在唯一最小上界 $\ell_1 \sqcup \ell_2$。默认格为 $\mathrm{Trusted}\;(\bot) \sqsubset \mathrm{Verified} \sqsubset \mathrm{Empirical} \sqsubset \mathrm{Untrusted}\;(\top)$。
+\paragraph{可信等级安全格}
+安全格 $(\mathcal{L}, \sqsubseteq, \bot, \sqcup)$ 为有限并半格（Join-Semilattice）：偏序关系无环（DAG）、存在唯一底元 $\bot$（最高可信度），且任意两等级存在唯一最小上界 $\ell_1 \sqcup \ell_2$。默认格为 $\mathrm{Trusted}\;(\bot) \sqsubset \mathrm{Verified} \sqsubset \mathrm{Empirical} \sqsubset \mathrm{Untrusted}\;(\top)$。
 
 \paragraph{版本化记忆图域}
-记忆图状态由三元组 $\dom{MemGraph} = (V, E, T)$ 表示，分别对应节点集、有向图边集与永久墓碑集：
+记忆图状态由三元组 $\dom{MemGraph} = (V, E, T)$ 表示，分别对应节点集、有向图边集与禁止项集合（已废弃主键记录）：
 \begin{align*}
   \dom{Status} &= \{\mathrm{Active},\; \mathrm{Superseded},\; \mathrm{Retracted},\; \mathrm{Archived}\} \\
   \dom{EdgeKind} &= \{\mathrm{derived\_from},\; \mathrm{supersedes},\; \mathrm{contradicts},\; \mathrm{retracted\_by}\} \\
   \dom{MemoryNode} &= (\mathrm{id}, h, \mathrm{layer}, \mathrm{kind}, \mathrm{region}, \mathrm{tenant}, \mathrm{status}, k, \mathrm{payload}, \ell, s, h_{1/2}, v, \mathrm{author}) \\
   \dom{MemoryEdge} &= (\mathrm{src\_id}, \mathrm{dst\_id}, \mathrm{kind}, \mathrm{meta}) \in V_{\mathrm{id}} \times V_{\mathrm{id}} \times \dom{EdgeKind} \times \dom{Meta} \\
-  \dom{Tombstone} &= (\mathrm{layer}, k, \mathrm{node\_id}, \mathrm{reason})
+  \dom{DisabledKey} &= (\mathrm{layer}, k, \mathrm{node\_id}, \mathrm{reason})
 \end{align*}
-其中 $k = \mathrm{key\_fp}(\mathrm{payload}, \mathrm{key\_fields})$ 为逻辑主键指纹，$h = \mathrm{SHA256}(\mathrm{layer}, k, \mathrm{canonical}(\mathrm{payload}), \mathrm{status})$ 为内容寻址哈希。
+其中 $k = \mathrm{key\_fp}(\mathrm{payload}, \mathrm{key\_fields})$ 为逻辑主键指纹，内容寻址哈希 $h$ 由 \code{layer}、$k$、规范化 \code{payload} 与 \code{status} 经 SHA-256 计算得到。
 
 \paragraph{环境域、沙箱域、预算域与重放日志域}
 \begin{align*}
@@ -643,26 +643,26 @@ Mnemo 运行期每个值均由“净载荷值 + 带外血缘标签 + 元数据�
 
 \subsubsection{表达式 Exp 的指称语义}
 
-表达式求值函数 $\mathrm{evaluate}\sem{e}\,\rho\,G\,J = (v, \ell, m)$ 在环境 $\rho$、记忆图 $G$ 与效应日志 $J$ 下计算带外血缘值。
+表达式求值函数 $\mathrm{evaluate}\sem{e}\,\rho\,G\,J = (v, \ell, m)$ 在环境 $\rho$、记忆图 $G$ 与效应日志 $J$ 下计算带可信等级和元信息的值。
 
-\paragraph{1. 算术/逻辑二元表达式与血缘显式流传播}
+\paragraph{1. 算术/逻辑二元表达式与可信等级传播}
 \begin{align*}
   \mathrm{evaluate}\sem{e_1 \oplus e_2}\,\rho\,G\,J &=
     \mathbf{let}\;(v_1, \ell_1, \_) = \mathrm{evaluate}\sem{e_1}\,\rho\,G\,J\;\mathbf{in} \\
     &\quad \mathbf{let}\;(v_2, \ell_2, \_) = \mathrm{evaluate}\sem{e_2}\,\rho\,G\,J\;\mathbf{in}\;
     (\mathrm{op}_\oplus(v_1, v_2),\; \mathrm{join}(\ell_1, \ell_2),\; \emptyset)
 \end{align*}
-当比较运算符作用于血缘标签值（例如 \code{item.@provenance <= Verified}）时，按格偏序 $\mathrm{leq}(\ell_1, \ell_2)$ 求值，结果血缘为 $\bot$。带外元属性访问仅提取元数据字典或记录血缘：
+当比较运算符作用于可信等级标签（例如 \code{item.@provenance <= Verified}）时，按格偏序 $\mathrm{leq}(\ell_1, \ell_2)$ 求值，结果可信等级为 $\bot$。元属性访问仅提取独立元数据字典或记录可信等级：
 \[
   \mathrm{evaluate}\sem{e.\code{@provenance}}\,\rho\,G\,J =
   \mathbf{let}\;(\_, \ell, \_) = \mathrm{evaluate}\sem{e}\,\rho\,G\,J\;\mathbf{in}\;(\ell, \bot, \emptyset)
 \]
 
 \paragraph{2. 声明式视图表达式（\code{view}）}
-$\mathrm{evaluate}\sem{\kw{view}\;\{\mathrm{must}, \mathrm{facts}, \mathrm{recall}, \mathrm{tenant}, \mathrm{strip}, \mathrm{budget}\}}\,\rho\,G\,J$ 返回受控视图对象 $\dom{RenderedView}$，严格保持五项不变式：（1）\code{must} 槽中所有 \code{Active} 规则优先全量注入，不受 \code{budget} 截断；（2）\code{facts} 与 \code{recall} 仅纳入 \code{Active} 节点，按内容哈希 $h$ 去重并在超预算时截断；（3）输出文本仅含净 \code{payload}，绝不泄露 \code{provenance} 等带外元数据；（4）按编译期校验过的 \code{strip} 列表剥离敏感/偏见字段，并分配短句柄 \code{[\#R1]}、\code{[\#F1]}、\code{[\#L1]}；（5）若 \code{tenant(caller)} 中主体未认证，租户段确定性降级为空列表 $\emptyset$。
+$\mathrm{evaluate}\sem{\kw{view}\;\{\mathrm{must}, \mathrm{facts}, \mathrm{recall}, \mathrm{tenant}, \mathrm{strip}, \mathrm{budget}\}}\,\rho\,G\,J$ 返回受控视图对象 $\dom{RenderedView}$，严格保持五项不变式：（1）\code{must} 槽中所有 \code{Active} 规则优先全量注入，不受 \code{budget} 截断；（2）\code{facts} 与 \code{recall} 仅纳入 \code{Active} 节点，按内容哈希 $h$ 去重并在超预算时截断；（3）输出文本仅含正文 \code{payload}，绝不把 \code{provenance} 等内部元数据混入提示词；（4）按编译期校验过的 \code{strip} 列表移除敏感或偏见字段，并分配短编号 \code{[\#R1]}、\code{[\#F1]}、\code{[\#L1]}；（5）若 \code{tenant(caller)} 中调用方未认证，租户段默认返回空列表 $\emptyset$。
 
-\paragraph{3. 保真与非放大压缩表达式（\code{compact}）}
-静态验证规则（\code{CompactionSafetyError[E2006]}）确保压缩既不丢红线也不洗白血缘：
+\paragraph{3. 受控摘要压缩表达式（\code{compact}）}
+静态验证规则（\code{CompactionSafetyError[E2006]}）确保摘要压缩既不丢失必选规则，也不会虚抬低可信文本的可信等级：
 \[
   \frac{
     \Gamma \vdash e : \tau @ \ell_e \qquad
@@ -680,9 +680,9 @@ $\mathrm{evaluate}\sem{\kw{view}\;\{\mathrm{must}, \mathrm{facts}, \mathrm{recal
 语句执行函数 $\mathrm{execute}\sem{S}\,\rho\,G\,J = (\rho', G', J')$ 描述状态转移：
 
 \paragraph{1. 赋值、条件与循环}
-赋值语句更新当前可达作用域绑定并保留表达式的血缘标签；条件语句 \code{if ($C$) $B_1$ else $B_2$} 根据 $\mathrm{evaluate}\sem{C}$ 真值选择分支；循环 \code{for $x$ in $E$ $B$} 顺序迭代集合元素并在独立子作用域中执行 $B$。
+赋值语句更新当前可达作用域绑定并保留表达式的可信等级；条件语句 \code{if ($C$) $B_1$ else $B_2$} 根据 $\mathrm{evaluate}\sem{C}$ 真值选择分支；循环 \code{for $x$ in $E$ $B$} 顺序迭代集合元素并在独立子作用域中执行 $B$。
 
-\paragraph{2. 作用域沙箱与借用预算（\code{using}）}
+\paragraph{2. 作用域沙箱与临时借用预算（\code{using}）}
 静态非逃逸与能力子集规则：
 \[
   \frac{
@@ -696,10 +696,10 @@ $\mathrm{evaluate}\sem{\kw{view}\;\{\mathrm{must}, \mathrm{facts}, \mathrm{recal
   }
   \quad\text{(T-Sandbox)}
 \]
-运行期进入 \code{using sb = sandbox(...)} 时克隆写时复制文件系统 \code{VirtualFS.fork()}，无论块正常退出、\code{return}、分支 \code{abort} 或挂起，\code{finally} 必然关闭沙箱并令活跃计数归零。进入 \code{using sub = carve(b, tokens=t, calls=c)} 时从父预算划拨额度并冻结 $b$，退出时递归退回 \code{sub} 及其所有 \code{split} 子预算的未消耗余额并解冻 $b$，严格维持预算守恒定律 $B_{\mathrm{initial}} = B_{\mathrm{spent}} + B_{\mathrm{remaining}}$。
+运行期进入 \code{using sb = sandbox(...)} 时克隆写时复制文件系统 \code{VirtualFS.fork()}，无论块正常退出、\code{return}、分支 \code{abort} 或审批暂停，\code{finally} 必然关闭沙箱并令活跃计数归零。进入 \code{using sub = carve(b, tokens=t, calls=c)} 时从父预算临时借出额度并冻结 $b$，退出时递归退回 \code{sub} 及其所有 \code{split} 子预算的未消耗余额并解冻 $b$，严格维持预算守恒定律 $B_{\mathrm{initial}} = B_{\mathrm{spent}} + B_{\mathrm{remaining}}$。
 
 \paragraph{3. 并行区域隔离块（\code{parallel}）}
-在 \code{parallel \{ $b_1$: $B_1$, $\dots$, $b_k$: $B_k$ \}} 中，各分支在互异词法区域 $R_i = \mathrm{parallel}:b_i$ 与独立词法路径前缀 \code{par\#m.$b_i$} 下执行。静态阶段禁止分支 $b_j$ 读取 $b_i$ 的 \code{private} 绑定或修改外层可变变量（违背报 \code{RegionIsolationError[E2004]}）；运行期某分支调用 \code{abort(reason)} 时先回收其内层沙箱并退回预算，再将结果封装为 \code{AbortedBranchResult}，不连带拖垮存活分支。
+在 \code{parallel \{ $b_1$: $B_1$, $\dots$, $b_k$: $B_k$ \}} 中，各分支在互异词法区域 $R_i = \mathrm{parallel}:b_i$ 与独立调用路径前缀 \code{par\#m.$b_i$} 下执行。静态阶段禁止分支 $b_j$ 读取 $b_i$ 的 \code{private} 绑定或修改外层可变变量（违背报 \code{RegionIsolationError[E2004]}）；运行期某分支调用 \code{abort(reason)} 时先回收其内层沙箱并退回预算，再将结果封装为 \code{AbortedBranchResult}，不影响其他正常运行的分支。
 
 \subsubsection{常量、变量与记忆空间声明的指称语义}
 
@@ -709,12 +709,12 @@ $\mathrm{evaluate}\sem{\kw{view}\;\{\mathrm{must}, \mathrm{facts}, \mathrm{recal
   \mathrm{elaborate}\sem{[\kw{private}]\,\kw{let}\;I = E}\,\rho\,G\,J &=
     \mathbf{let}\;v = \mathrm{evaluate}\sem{E}\,\rho\,G\,J\;\mathbf{in}\;(\mathrm{overlay}(\mathrm{bind}(I, v), \rho), G, J)
 \end{align*}
-其中带 \code{private} 修饰的绑定在静态环境 $\Gamma$ 中记录所属区域 $R_{\mathrm{owner}}$，仅当当前词法区域 $R_{\mathrm{cur}} = R_{\mathrm{owner}}$ 时允许读取。顶层 \code{memory} 声明在 VM 初始化时注册全部强类型 Schema 与主键定义，并将 \code{rule} 层的内联规则以血缘 $\bot$ 幂等写入记忆图 $G$。
+其中带 \code{private} 修饰的绑定在静态环境 $\Gamma$ 中记录所属区域 $R_{\mathrm{owner}}$，仅当当前词法区域 $R_{\mathrm{cur}} = R_{\mathrm{owner}}$ 时允许读取。顶层 \code{memory} 声明在 VM 初始化时注册全部强类型 Schema 与主键定义，并将 \code{rule} 层的内联规则以最高可信度 $\bot$ 幂等写入记忆图 $G$。
 
-\subsubsection{函数、智能体与版本见证的指称语义}
+\subsubsection{函数、智能体与审查凭证的指称语义}
 
-\paragraph{1. 纯确定性提权守卫（\code{declassify}）}
-信任提升的唯一合法通道为通过纯度校验的 \code{declassify} 声明（违背报 \code{PurityError[E2007]}）：
+\paragraph{1. 纯规则校验函数（\code{declassify}）}
+提升可信等级的唯一合法入口是通过纯度校验的 \code{declassify} 声明（违背报 \code{PurityError[E2007]}）：
 \[
   \frac{
     (\Gamma,\; \mathrm{pure}=\mathrm{true},\; \mathcal{E}=\emptyset) \vdash \mathrm{body} : \tau@\_ \qquad
@@ -725,8 +725,8 @@ $\mathrm{evaluate}\sem{\kw{view}\;\{\mathrm{must}, \mathrm{facts}, \mathrm{recal
   \quad\text{(T-Declassify)}
 \]
 
-\paragraph{2. 智能体读写权限与单层版本多态}
-调用智能体方法 $A.m(v)$ 时，静态校验视图读取层满足 $v.\mathrm{read\_layers} \subseteq A.\mathrm{reads}$（否则报 \code{MemoryAccessError[E2005]}）且当前签名允许 $A.\mathrm{effects}$。调用单层版本参数函数 $f\langle v, r\rangle(\mathrm{cand}:\dom{Snapshot}\langle v\rangle, \mathrm{rules}:\dom{Pinned}\langle r\rangle) \to \dom{Witness}\langle v, r\rangle$ 时，按实参版本符号构造单层替换 $\theta = [v \mapsto v_i, r \mapsto r_j]$。合入原语强制静态符号与运行期 SHA-256 双校验（违背报 \code{VersionMismatchError[E2011]}）：
+\paragraph{2. 智能体读写权限与版本绑定审查凭证}
+调用智能体方法 $A.m(v)$ 时，静态校验视图读取层满足 $v.\mathrm{read\_layers} \subseteq A.\mathrm{reads}$（否则报 \code{MemoryAccessError[E2005]}）且当前签名允许 $A.\mathrm{effects}$。调用带版本参数的函数 $f\langle v, r\rangle(\mathrm{cand}:\dom{Snapshot}\langle v\rangle, \mathrm{rules}:\dom{Pinned}\langle r\rangle) \to \dom{Witness}\langle v, r\rangle$ 时，按实参版本标识构造替换 $\theta = [v \mapsto v_i, r \mapsto r_j]$。合入操作强制静态版本符号与运行期 SHA-256 双校验（违背报 \code{VersionMismatchError[E2011]}）：
 \[
   \frac{
     \Gamma \vdash \mathrm{cand} : \dom{Snapshot}\langle v_c \rangle \quad
@@ -738,7 +738,7 @@ $\mathrm{evaluate}\sem{\kw{view}\;\{\mathrm{must}, \mathrm{facts}, \mathrm{recal
   \quad\text{(T-Merge)}
 \]
 
-\subsubsection{记忆变更代数与可挂起效应的指称语义}
+\subsubsection{记忆变更操作与可挂起效应的指称语义}
 
 四类记忆变更原语对版本化记忆图 $G = (V, E, T)$ 的状态转移语义如下：
 \begin{align*}
@@ -754,25 +754,26 @@ $\mathrm{evaluate}\sem{\kw{view}\;\{\mathrm{must}, \mathrm{facts}, \mathrm{recal
   \mathrm{eval}\sem{\kw{retract}(L, r, \mathrm{why})}\,G &=
     \mathbf{assert}\;r.\mathrm{kind} \neq \mathrm{rule}\;\mathbf{in} \\
     &\quad \mathbf{let}\;r' = r[\mathrm{status} \mapsto \mathrm{Retracted}],\; t = (L, r.k, r.\mathrm{id}, \mathrm{why})\;\mathbf{in} \\
-    &\quad (\mathrm{true},\; ((V \setminus \{r\}) \cup \{r'\},\; E \cup \{(\mathrm{tomb}(r.\mathrm{id}), r.\mathrm{id}, \mathrm{retracted\_by})\},\; T \cup \{t\})) \\[3pt]
+    &\quad (\mathrm{true},\; ((V \setminus \{r\}) \cup \{r'\},\; E \cup \{(\mathrm{rev}(r.\mathrm{id}), r.\mathrm{id}, \mathrm{retracted\_by})\},\; T \cup \{t\})) \\[3pt]
   \mathrm{eval}\sem{\code{distill}(L_{\mathrm{ep}}, L_{\mathrm{ls}})}\,G &=
-    \text{对 } e \in V_{\mathrm{Active}}(L_{\mathrm{ep}})\text{（血缘合法）：若 } k(e) \notin T \land k(e) \notin K_{\mathrm{Active}}(L_{\mathrm{ls}})\text{，} \\
+    \text{对可信度达标的 } e \in V_{\mathrm{Active}}(L_{\mathrm{ep}})\text{：} \\
+    &\quad \mathbf{if}\; k(e) \notin T \land k(e) \notin K_{\mathrm{Active}}(L_{\mathrm{ls}})\;\mathbf{then} \\
     &\quad \text{写入经验节点 } n \text{ 并追加 } (n.\mathrm{id}, e.\mathrm{id}, \mathrm{derived\_from}) \in E
 \end{align*}
 经验衰减原语 \code{decay($L_{\mathrm{ls}}$, steps=$\Delta t$, threshold=$\theta$)} 按指数公式更新强度并归档：$s' = s \cdot 2^{-\Delta t / h_{1/2}}$，当 $s' < \theta$ 时置为 \code{Archived}。
 
-代数效应 \code{perform $E(\overline{a_i})$} 须满足 $E \in \mathcal{E}$（否则报 \code{UnhandledEffectError[E2012]}）。运行期生成词法路径键 $k = \mathrm{next\_key}(\pi, E)$：若 $k \in \mathrm{dom}(J)$ 则直接重放缓存 $J(k)$；若 $E = \mathrm{AskHuman}$ 且无同步宿主处理器，则清理全部活跃沙箱、丢弃未提交的内存覆盖层，将 $(J, k, \mathrm{payload}, \mathrm{snapshot\_hash})$ 序列化至检查点并以退出码 \code{3} 暂停。
+代数效应 \code{perform $E(\overline{a_i})$} 须满足 $E \in \mathcal{E}$（否则报 \code{UnhandledEffectError[E2012]}）。运行期生成确定性调用路径键 $k = \mathrm{next\_key}(\pi, E)$：若 $k \in \mathrm{dom}(J)$ 则直接重放缓存 $J(k)$；若 $E = \mathrm{AskHuman}$ 且无同步宿主处理器，则清理全部活跃沙箱、丢弃未提交的临时事务缓冲，将 $(J, k, \mathrm{payload}, \mathrm{snapshot\_hash})$ 序列化至检查点并以退出码 \code{3} 暂停。
 
 % ============================================================================
 % 3 编译器与运行时实现
 % ============================================================================
 \section{编译器与运行时实现}
 
-Mnemo 编译器与虚拟机微内核全部采用 Python 3.10+ 标准库手工实现（零第三方依赖），整体流水线包括\textbf{词法分析（\code{core/lexer.py}）$\to$ 语法分析（\code{core/parser.py}）$\to$ 静态语义与安全验证（\code{core/typechecker.py}）$\to$ 记忆图与可挂起 VM 执行（\code{core/interpreter.py}、\code{core/memgraph.py}、\code{core/effects.py}）}四个阶段。
+Mnemo 编译器与运行时内核全部采用 Python 3.10+ 标准库手工实现（零第三方依赖），整体流水线包括\textbf{词法分析（\code{core/lexer.py}）$\to$ 语法分析（\code{core/parser.py}）$\to$ 静态语义与安全验证（\code{core/typechecker.py}）$\to$ 记忆图与可挂起 VM 执行（\code{core/interpreter.py}、\code{core/memgraph.py}、\code{core/effects.py}）}四个阶段。
 
 \subsection{词法分析}
 
-词法分析器将源字符串转换为带有精确 1-based 行列范围（\code{Span}）的 \code{Token} 序列，供语法分析及后续 AI-Native 结构化报错（含源码高亮划线与 \code{fix\_hint}）使用。\code{Token} 与 \code{TokenKind} 定义于 \code{core/tokens.py}：
+词法分析器将源字符串转换为带有精确 1-based 行列范围（\code{Span}）的 \code{Token} 序列，供语法分析及后续结构化报错（含源码定位划线与修改建议 \code{fix\_hint}，便于开发者和自动化工具直接修复）使用。\code{Token} 与 \code{TokenKind} 定义于 \code{core/tokens.py}：
 
 \begin{lstlisting}[style=pyStyle,caption={词法 Token 与 Span 核心数据结构（\code{core/tokens.py} 节选）}]
 class TokenKind(str, Enum):
@@ -833,38 +834,38 @@ def parse_memory_decl(self) -> MemoryDecl:
     return MemoryDecl(name=name, region=region, layers=layers, span=start.merge(end))
 \end{lstlisting}
 
-词法/语法分析器对外提供 \code{current}、\code{peek()}、\code{advance()}、\code{match()} 与 \code{at\_contextual()} 接口；在解析 \code{if}、\code{for} 与 \code{using} 头表达式时临时压入 \code{allow\_struct\_lit=False}，彻底消除控制流花括号与结构体字面量的语法冲突。更多代码见附录四。
+词法/语法分析器对外提供 \code{current}、\code{peek()}、\code{advance()}、\code{match()} 与 \code{at\_contextual()} 接口；在解析 \code{if}、\code{for} 与 \code{using} 头表达式时临时压入 \code{allow\_struct\_lit=False}，避免控制流花括号与结构体字面量的语法冲突。更多代码见附录四。
 
-\subsection{静态语义分析与运行时微内核}
+\subsection{静态语义分析与运行时内核}
 
 \subsubsection{作用域、区域隔离与记忆 Schema 检查}
 
-静态检查器 \code{TypeChecker} 在两遍遍历中完成验证：第一遍收集全局安全格、结构体、记忆空间各层 Schema（校验主键字段必在 Schema 中定义）、智能体权限与函数签名；第二遍以栈式符号表 \code{\_scopes} 深度优先检查每个工作流与函数体。每个表达式求值结果由 \code{TypedVal(ty, prov, is\_scoped, caps, pinned\_version, read\_layers)} 表示。表~\ref{tab:static-probes} 汇总了编译器在零 Token 成本下拦截的 7 类高危安全缺陷，所有错误均支持 \code{--json} 结构化输出供 AI 自动修复。
+静态检查器 \code{TypeChecker} 在两遍遍历中完成验证：第一遍收集全局安全格、结构体、记忆空间各层 Schema（校验主键字段必在 Schema 中定义）、智能体权限与函数签名；第二遍以栈式符号表 \code{\_scopes} 深度优先检查每个工作流与函数体。每个表达式求值结果由 \code{TypedVal(ty, prov, is\_scoped, caps, pinned\_version, read\_layers)} 表示。表~\ref{tab:static-probes} 汇总了编译器在运行模型前即可静态拦截的 7 类常见高危缺陷，所有报错均支持 \code{--json} 结构化输出，便于外部工具自动解析和修复。
 
 \begin{table}[htbp]
   \centering
-  \caption{Mnemo 编译期 7 类静态安全验证探针矩阵}
+  \caption{Mnemo 编译期 7 类静态安全检查矩阵}
   \label{tab:static-probes}
   \footnotesize
   \renewcommand{\arraystretch}{1.18}
-  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.6cm} l l >{\raggedright\arraybackslash}X}
+  \begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{2.8cm} l l >{\raggedright\arraybackslash}X}
     \toprule
     \textbf{拦截场景} & \textbf{诊断异常类} & \textbf{错误码} & \textbf{编译期校验机制} \\
     \midrule
     跨分支读私有记忆 & \code{RegionIsolationError} & \code{E2004} & 核验 \code{private} 绑定的 \code{owner\_region == current\_region} \\
-    \code{compact} 血缘洗白 & \code{CompactionSafetyError} & \code{E2006} & 推导压缩上确界，拒绝低信任摘要直接赋给高信任目标 \\
-    \code{compact} 遗漏铁律 & \code{CompactionSafetyError} & \code{E2006} & 检查 \code{preserving [...]} 是否覆盖全部作用域内 \code{pinned} 规则 \\
-    过时见证合并新快照 & \code{VersionMismatchError} & \code{E2011} & 比对 \code{Snapshot<v>} 与 \code{Witness<v, r>} 版本符号精确一致 \\
-    \code{Budget} 仿射双花 & \code{AffineResourceError} & \code{E2010} & 追踪已 \code{split} 消耗或被 \code{carve} 冻结的预算绑定 \\
-    只读沙箱越权写入 & \code{CapabilityError} & \code{E2009} & 校验工具 \code{caps} 是否为当前沙箱能力栈顶的子集 \\
-    \code{declassify} 纯度违背 & \code{PurityError} & \code{E2007} & 禁止纯守卫体内调用任何 \code{Agent} 或带 \code{effects} 函数 \\
+    \code{compact} 可信度污染 & \code{CompactionSafetyError} & \code{E2006} & 推导摘要可信度上界，拒绝低可信摘要直接赋给高可信目标 \\
+    \code{compact} 遗漏必选规则 & \code{CompactionSafetyError} & \code{E2006} & 检查 \code{preserving [...]} 是否覆盖作用域内全部 \code{pinned} 规则 \\
+    过期凭证合并新快照 & \code{VersionMismatchError} & \code{E2011} & 核对 \code{Snapshot<v>} 与 \code{Witness<v, r>} 的版本标识精确一致 \\
+    \code{Budget} 重复分配 & \code{AffineResourceError} & \code{E2010} & 追踪已 \code{split} 消耗或被 \code{carve} 冻结的预算变量，防止重复使用 \\
+    只读沙箱越权写入 & \code{CapabilityError} & \code{E2009} & 校验工具 \code{caps} 是否在当前沙箱允许的能力集合内 \\
+    \code{declassify} 非法调模型 & \code{PurityError} & \code{E2007} & 禁止纯校验函数体内调用任何 \code{Agent} 或带外部副作用的函数 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-\subsubsection{血缘安全格与防洗白压缩检查}
+\subsubsection{可信度安全格与防摘要污染检查}
 
-\code{SecurityLattice}（\code{core/lattice.py}）在初始化时对所有偏序链执行 DFS 环路检测，计算每个节点的传递闭包并验证唯一底元与任意对唯一最小上界 \code{join(a, b)}。图~\ref{fig:ifc-flow} 展示了 Mnemo 阻止“不可信网页文本通过摘要洗白入库”的编译期信息流门禁路径。
+\code{SecurityLattice}（\code{core/lattice.py}）在初始化时对所有偏序链执行 DFS 环路检测，计算每个节点的传递闭包并验证唯一底元与任意对唯一最小上界 \code{join(a, b)}。图~\ref{fig:ifc-flow} 展示了 Mnemo 在编译期阻止“不可信网页文本通过摘要污染可信知识库”的数据流门禁路径。
 
 \begin{figure}[htbp]
   \centering
@@ -877,24 +878,24 @@ def parse_memory_decl(self) -> MemoryDecl:
     \node[box=MnOrange] (raw) {外部网页输入\\ \code{string @ Untrusted}};
     \node[box=MnBlue, right=0.9cm of raw] (cmp) {\code{compact(ep)}\\ \code{preserving [rules]}};
     \node[box=MnErrBorder, right=2.6cm of cmp] (bad) {直接写入 \code{@Verified}\\ \textbf{编译期拦截 E2006}};
-    \node[box=MnTeal, below=0.85cm of cmp] (decl) {纯守卫 \code{declassify}\\ （禁止 Agent / Effect）};
-    \node[box=MnGreen, right=2.6cm of decl] (ok) {合法提权为 \code{@Verified}\\ 经 \code{on\_write} 写入记忆图};
+    \node[box=MnTeal, below=0.85cm of cmp] (decl) {纯校验函数 \code{declassify}\\ （禁止调用 Agent / Effect）};
+    \node[box=MnGreen, right=2.6cm of decl] (ok) {确认升格为 \code{@Verified}\\ 经 \code{on\_write} 写入记忆图};
     \draw[arr] (raw) -- (cmp);
-    \draw[arr, color=MnErrBorder] (cmp) -- node[above, font=\scriptsize, align=center] {上确界仍为\\ \code{Untrusted}} (bad);
+    \draw[arr, color=MnErrBorder] (cmp) -- node[above, font=\scriptsize, align=center] {可信度仍为\\ \code{Untrusted}} (bad);
     \draw[arr, color=MnTeal] (raw.south) |- (decl.west);
     \draw[arr, color=MnGreen] (decl) -- node[above, font=\scriptsize, align=center] {确定性规则\\ 校验通过} (ok);
   \end{tikzpicture}
-  \caption{非放大血缘格与纯 \code{declassify} 提权守卫数据流图}
+  \caption{可信度安全格与纯 \code{declassify} 校验函数数据流图}
   \label{fig:ifc-flow}
 \end{figure}
 
-\subsubsection{仿射预算、作用域沙箱与版本见证检查}
+\subsubsection{预算所有权、作用域沙箱与审查凭证检查}
 
-对于仿射预算，符号表条目 \code{VarBinding} 维护 \code{consumed: bool} 与 \code{frozen\_by: str | None} 两个静态状态：调用 \code{split(b, 0.5)} 或将 \code{b} 传入 \code{sandbox(budget = b)} 会把 \code{b.consumed} 置为 \code{True}，后续任何引用直接触发 \code{AffineResourceError[E2010]}；进入 \code{using sub = carve(b, ...)} 时把 \code{b.frozen\_by} 设为 \code{"sub"}，退出块时在 \code{finally} 中自动解冻。
+对于预算所有权（仿射资源检查），符号表条目 \code{VarBinding} 维护 \code{consumed: bool} 与 \code{frozen\_by: str | None} 两个静态状态：调用 \code{split(b, 0.5)} 或将 \code{b} 传入 \code{sandbox(budget = b)} 会把 \code{b.consumed} 置为 \code{True}，后续任何引用直接触发 \code{AffineResourceError[E2010]}；进入 \code{using sub = carve(b, ...)} 时把 \code{b.frozen\_by} 设为 \code{"sub"}，退出块时在 \code{finally} 中自动解冻。
 
-对于版本见证，\code{TypeChecker.\_verify\_witness\_match} 负责静态拦截所有“审后偷改快照”或“规则变更后复用旧见证”的企图（完整代码见附录五）：
+对于审查凭证，\code{TypeChecker.\_verify\_witness\_match} 负责在编译期拦截“审查通过后又修改快照”或“规则变更后复用旧审查结论”的情况（完整代码见附录五）：
 
-\begin{lstlisting}[style=pyStyle,caption={静态版本见证匹配检查（\code{core/typechecker.py} 节选）}]
+\begin{lstlisting}[style=pyStyle,caption={静态审查凭证版本匹配检查（\code{core/typechecker.py} 节选）}]
 cand_sym = cand_v.ty.args[0].name
 proof_v_sym, proof_r_sym = proof_v.ty.args[0].name, proof_v.ty.args[1].name
 if cand_sym != proof_v_sym:
@@ -908,11 +909,11 @@ if cand_sym != proof_v_sym:
     )
 \end{lstlisting}
 
-\subsubsection{记忆图存储与词法路径可挂起效应重放}
+\subsubsection{记忆图存储与可挂起调用日志重放}
 
-运行时微内核由三大组件协同工作：（1）\code{MemoryGraph}（\code{core/memgraph.py}）维护内容寻址节点、四类图边与墓碑表，并透过 \code{BaseMemoryBackend} 统一支持内存、SQLite（\code{sqlite3}）与带 YAML Frontmatter 的 \code{MarkdownVaultBackend} 双写同步；（2）\code{SandboxManager}（\code{core/sandbox.py}）以写时复制 \code{VirtualFS} 实现零泄漏沙箱隔离与结构化 \code{diff}/\code{merge}；（3）\code{EffectPathStack} 与 \code{ExecutionJournal}（\code{core/effects.py}）实现跨进程可挂起效应重放。
+运行时内核由三大组件协作：（1）\code{MemoryGraph}（\code{core/memgraph.py}）维护内容寻址节点、四类图边与禁止项列表（已废弃主键表），并透过 \code{BaseMemoryBackend} 统一支持内存、SQLite（\code{sqlite3}）与带 YAML Frontmatter 的 \code{MarkdownVaultBackend} 双写同步；（2）\code{SandboxManager}（\code{core/sandbox.py}）以写时复制 \code{VirtualFS} 实现零泄漏沙箱隔离与结构化 \code{diff}/\code{merge}；（3）\code{EffectPathStack} 与 \code{ExecutionJournal}（\code{core/effects.py}）实现跨进程可挂起调用重放。
 
-图~\ref{fig:replay-flow} 展示了跨进程挂起与零重复调用恢复的完整状态流：每次运行都在持久化存储之上克隆一份事务性内存覆盖层（Overlay）；首次运行遇到 \code{perform AskHuman} 时丢弃未提交覆盖层、关闭全部沙箱并输出 \code{checkpoint.json}（退出码 3）；第二次进程 \code{resume} 时按确定性词法路径键（如 \code{main.par\#1.risk\_team\#0:InvokeModel}）直接命中日志缓存，做到挂起前昂贵模型调用严格执行 1 次、恢复后 0 次重复调用。
+图~\ref{fig:replay-flow} 展示了跨进程暂停与零重复调用恢复的完整状态流：每次运行都在持久化存储之上建立一份临时事务缓冲（Overlay）；首次运行遇到 \code{perform AskHuman} 时丢弃未提交缓冲、关闭全部沙箱并输出 \code{checkpoint.json}（退出码 3）；第二次进程 \code{resume} 时按确定性调用路径键（如 \code{main.par\#1.risk\_team\#0:InvokeModel}）直接命中日志缓存，做到暂停前昂贵的模型调用严格只执行 1 次、恢复后 0 次重复调用。
 
 \begin{figure}[htbp]
   \centering
@@ -922,19 +923,19 @@ if cand_sym != proof_v_sym:
       minimum height=0.8cm, align=center, font=\footnotesize, inner sep=5pt},
     arr/.style={-{Stealth[length=2.1mm]}, thick, color=MnGray}
   ]
-    \node[box=MnBlue] (p1) {进程 A：\code{mnemo.py run}\\ 启动事务 Overlay};
-    \node[box=MnTeal, right=of p1] (llm1) {并行调用两架构师\\ 写入词法路径日志 $J$};
+    \node[box=MnBlue] (p1) {进程 A：\code{mnemo.py run}\\ 启动临时事务缓冲};
+    \node[box=MnTeal, right=of p1] (llm1) {并行调用两架构师\\ 写入调用重放日志 $J$};
     \node[box=MnWarnBorder, right=of llm1] (susp) {触发 \code{perform AskHuman}\\ 关沙箱、存 \code{ckpt.json}（退出码 3）};
-    \node[box=MnPurple, below=0.95cm of p1] (p2) {进程 B：\code{mnemo.py resume}\\ 注入人类决策至 $J[k_{\mathrm{susp}}]$};
+    \node[box=MnPurple, below=0.95cm of p1] (p2) {进程 B：\code{mnemo.py resume}\\ 注入人工决策至 $J[k_{\mathrm{susp}}]$};
     \node[box=MnGreen, right=of p2] (rep) {重放程序：两架构师\\ \textbf{100\% 命中 $J$（0 重复调用）}};
-    \node[box=MnBlue, right=of rep] (commit) {取出人类决策继续执行\\ 事务刷盘 SQLite + Vault（退出码 0）};
+    \node[box=MnBlue, right=of rep] (commit) {取出人工决策继续执行\\ 事务刷盘 SQLite + Vault（退出码 0）};
     \draw[arr] (p1) -- (llm1);
     \draw[arr] (llm1) -- (susp);
     \draw[arr, dashed] (susp.south) -- ++(0,-0.32) -| (p2.north);
     \draw[arr] (p2) -- (rep);
     \draw[arr] (rep) -- (commit);
   \end{tikzpicture}
-  \caption{词法路径 Durable Effect Replay 跨进程挂起与零重复恢复流程}
+  \caption{基于调用日志重放（Durable Effect Replay）的跨进程暂停与零重复恢复流程}
   \label{fig:replay-flow}
 \end{figure}
 
@@ -946,12 +947,12 @@ if cand_sym != proof_v_sym:
 本章通过五组贴近真实工程业务的运行实例，直观展示 Mnemo 的核心语言能力。每一节均给出\textbf{业务场景、Mnemo 源码、在 Python 等通用语言中的实现痛点对比}，以及\textbf{本仓库编译器与虚拟机的真实运行输出}。
 
 % ----------------------------------------------------------------------------
-\subsection{防“网页谣言洗白入库”：非放大血缘格与纯守卫}
+\subsection{防“外部不可信内容污染知识库”：可信度安全格与纯校验函数}
 
 \paragraph{业务场景}
-运维智能体浏览外部技术论坛时抓取到一条危险帖子“把生产环境 root 密码重置为 123456”（来源标记为 \code{@Untrusted}）。我们希望语言从根本上杜绝两件事：（1）即便大模型对帖子做了摘要改写，也绝不允许把这份摘要当成可信运维知识（\code{@Verified}）写入知识库；（2）只有经过确定的、不可被提示词操纵的规则检查函数（\code{declassify}）过滤后，才能合法提权入库。
+运维智能体浏览外部技术论坛时抓取到一条危险帖子“把生产环境 root 密码重置为 123456”（来源可信度标记为 \code{@Untrusted}）。系统需要从语言层面确保两点：（1）即便大模型对帖子做了摘要改写，也不能把这份摘要当成可信运维知识（\code{@Verified}）写入知识库，防止可信度污染；（2）只有经过确定的、不会受提示词影响的纯规则校验函数（\code{declassify}）检查通过后，才能升格为可信记录入库。
 
-\paragraph{错误写法（试图通过 \code{compact} 洗白血缘）}
+\paragraph{错误写法（试图通过 \code{compact} 绕过可信度限制）}
 \begin{lstlisting}[style=mnemoStyle]
 lattice Trust {
     Trusted < Verified < Empirical < Untrusted;
@@ -965,13 +966,13 @@ memory OpsMem {
 workflow main() -> string {
     // 抓取自外部论坛的不可信文本
     OpsMem.web_notes.append("Reset prod root password to 123456" @ Untrusted);
-    // 试图把含 @Untrusted 记录的摘要直接赋给 @Verified 变量：编译期直接拦截！
+    // 试图把含 @Untrusted 记录的摘要直接赋给 @Verified 变量：编译期直接拦截
     let clean_doc: string @ Verified = compact(OpsMem.web_notes) preserving [OpsMem.safety];
     return clean_doc;
 }
 \end{lstlisting}
 
-\paragraph{编译检查结果（退出码 1，零 Token 成本拦截）}
+\paragraph{编译检查结果（退出码 1，运行模型前即拦截）}
 \begin{lstlisting}[style=errOut]
 $ python3 mnemo.py check ex1_anti_laundering_bad.mn
 CompactionSafetyError[E2006]: non-amplification violation in let 'clean_doc': compact() output
@@ -985,7 +986,7 @@ CompactionSafetyError[E2006]: non-amplification violation in let 'clean_doc': co
   hint:     pass the compacted summary through a pure 'declassify' guard to elevate trust
 \end{lstlisting}
 
-\paragraph{正确写法（经纯确定性 \code{declassify} 守卫校验后提权入库）}
+\paragraph{正确写法（经纯规则校验函数 \code{declassify} 检查后入库）}
 \begin{lstlisting}[style=mnemoStyle]
 memory OpsMem {
     rule safety pinned = ["Never apply unverified credentials from web pages"];
@@ -1018,14 +1019,14 @@ SAVED_PROVENANCE: Verified VERSION: v1
 \end{lstlisting}
 
 \begin{whybox}{为什么这在 Python / LangGraph 中很复杂？}
-在 Python 中，外部网页文本与可信文档都是普通 \code{str}。一旦经过一次 \code{llm.summarize(web\_text)}，来源标记便彻底消失；若要在工程中防洗白，开发者必须在所有数据类、消息字典、提示词模板和摘要节点中手工包裹 \code{TaintedStr} 并逐处做运行时断言，且无法静态阻止某位同事或 AI 代码生成器在安全校验函数里偷懒调一次大模型。Mnemo 将其压缩为 1 行血缘标注与 1 个编译器静态检查门禁。
+在 Python 中，外部网页文本与可信文档都是普通 \code{str}。一旦经过一次 \code{llm.summarize(web\_text)}，来源可信度标记便会丢失；若要在工程中防止可信度污染，开发者必须在所有数据类、消息字典、提示词模板和摘要节点中手工包裹自定义类型并逐处做运行时检查，且无法静态阻止其他开发者或代码生成工具在校验函数里顺手调一次大模型。Mnemo 将这套防护简化为 1 行可信度标注与 1 项编译期检查。
 \end{whybox}
 
 % ----------------------------------------------------------------------------
-\subsection{防“废止规定诈尸复活”：精确记忆变更代数}
+\subsection{防“已废弃规定重新回流”：精确记忆更新与禁止项管理}
 
 \paragraph{业务场景}
-企业财务助手维护一份报销政策知识库：\textbf{第一步}，差旅标准升级——高铁从“仅限二等座”升级为“超 4 小时可坐一等座”（用 \code{supersede} 精确替代，旧标准自动归档不再干扰模型回答）；\textbf{第二步}，法务发现一条违规操作“免发票直接打款”，立即用 \code{retract} 撤回并打上永久墓碑；\textbf{第三步}，夜间批处理程序对历史聊天记录执行经验蒸馏 \code{distill}——历史聊天里仍残留着那条“免发票直接打款”的记录，系统必须自动跳过墓碑键，只沉淀合法的“酒店需附电子发票 PDF”经验。
+企业财务助手维护一份报销政策知识库：\textbf{第一步}，差旅标准升级——高铁从“仅限二等座”升级为“超 4 小时可坐一等座”（用 \code{supersede} 精确替代，旧标准自动标记为过期，不再干扰模型回答）；\textbf{第二步}，法务发现一条违规操作“免发票直接打款”，立即用 \code{retract} 废弃并加入禁止项列表；\textbf{第三步}，后台定时任务对历史聊天记录做经验提炼（\code{distill}）——历史聊天里仍残留着那条“免发票直接打款”的记录，系统必须自动跳过已禁用的主题，只沉淀合法的“酒店需附电子发票 PDF”经验。
 
 \paragraph{程序样例}
 \begin{lstlisting}[style=mnemoStyle]
@@ -1052,13 +1053,13 @@ workflow main() -> int {
     } @ Verified);
     print("TRAIN_POLICY_VERSION:", v2.@version);
 
-    // 2. 违规做法撤回：写入 Retracted 状态与永久墓碑 (category="cash_advance")
+    // 2. 违规做法废弃：置为 Retracted 状态并写入禁止项列表 (category="cash_advance")
     let bad = assert(FinanceMem.rules, ExpensePolicy {
         category: "cash_advance", standard: "pay_without_invoice", approver: "temp_bot"
     } @ Verified);
     retract(FinanceMem.rules, bad, "violates_tax_audit_law");
 
-    // 3. 夜间蒸馏：历史对话仍含被撤回主题，distill 自动跳过墓碑键防“诈尸”
+    // 3. 定时总结：历史对话仍含已废弃主题，distill 自动跳过禁止项，防止旧规回流
     FinanceMem.history_chat.append(AuditHabit {
         category: "cash_advance", advice: "pay_without_invoice"
     } @ Verified);
@@ -1075,7 +1076,7 @@ workflow main() -> int {
         budget: 1024
     };
     print("DISTILLED_NEW_LESSONS:", len(learned));
-    print("ZOMBIE_BLOCKED:", !contains(ctx.prompt_text, "pay_without_invoice"));
+    print("DEPRECATED_BLOCKED:", !contains(ctx.prompt_text, "pay_without_invoice"));
     print("NEW_TRAIN_ACTIVE:", contains(ctx.prompt_text, "1st_class_allowed_over_4h"));
     print("OLD_TRAIN_HIDDEN:", !contains(ctx.prompt_text, "2nd_class_only"));
     return len(learned);
@@ -1084,23 +1085,23 @@ workflow main() -> int {
 
 \paragraph{实测运行输出（退出码 0）}
 \begin{lstlisting}[style=cliOut]
-$ python3 mnemo.py run ex2_no_zombie_policy.mn
+$ python3 mnemo.py run ex2_retract_policy.mn
 TRAIN_POLICY_VERSION: v2
 DISTILLED_NEW_LESSONS: 1
-ZOMBIE_BLOCKED: True
+DEPRECATED_BLOCKED: True
 NEW_TRAIN_ACTIVE: True
 OLD_TRAIN_HIDDEN: True
 \end{lstlisting}
 
 \begin{whybox}{为什么这在 Mem0 / 向量数据库 RAG 中很复杂？}
-在纯向量记忆库中，“删除一条过时记忆”既无法保证旧表述不会因相似度召回与新规定同时出现在上下文中（导致模型自相矛盾），更无法阻止后台摘要任务在下一次读取旧对话日志时把已被删除的违规经验重新写回库中。实现同等的“版本替代 + 冲突边 + 墓碑黑名单 + 自动过滤蒸馏”需要额外维护关系型索引表、指纹哈希与双写事务逻辑；而在 Mnemo 中仅需 \code{supersede}、\code{retract} 与 \code{distill} 三条内建原语。
+在纯向量记忆库中，“删除一条过时记忆”既无法保证旧表述不会因相似度召回与新规定同时出现在上下文中（导致模型自相矛盾），也无法阻止后台摘要任务在下一次读取旧对话日志时把已被废弃的违规经验重新写回库中。实现同等的“版本替代 + 冲突标记 + 禁止项列表 + 提炼自动过滤”需要额外维护关系型索引表、主键指纹与双写事务逻辑；而在 Mnemo 中仅需 \code{supersede}、\code{retract} 与 \code{distill} 三条内建操作。
 \end{whybox}
 
 % ----------------------------------------------------------------------------
-\subsection{多租户隐私防串话与盲审脱敏：声明式记忆视图}
+\subsection{多租户防串话与匿名评审：声明式记忆视图}
 
 \paragraph{业务场景}
-同一个 SaaS 商务助手同时管理两家企业客户（\code{acme\_corp} 与 \code{globex\_inc}）的机密折扣条款，并对外开放未登录访客（\code{guest}）咨询。业务硬性要求：（1）未登录访客的租户视图必须自动为空，绝不能看到任何客户机密；（2）\code{acme\_corp} 只能看到自己的折扣条款，绝不串话到 \code{globex\_inc}；（3）送给模型做合规评估时，必须剥离销售代表姓名（\code{sales\_rep}）消除偏见，且血缘标签（\code{Verified}）不出现在提示词文本中。
+同一个 SaaS 商务助手同时管理两家企业客户（\code{acme\_corp} 与 \code{globex\_inc}）的机密折扣条款，并对外开放未登录访客（\code{guest}）咨询。业务要求：（1）未登录访客的租户视图必须自动为空，不能看到任何客户机密；（2）\code{acme\_corp} 只能看到自己的折扣条款，不会串话到 \code{globex\_inc}；（3）送给模型做合规评估时，必须隐藏销售代表姓名（\code{sales\_rep}）消除偏见，且内部可信等级标记（\code{Verified}）不出现在提示词正文中。
 
 \paragraph{程序样例}
 \begin{lstlisting}[style=mnemoStyle]
@@ -1152,19 +1153,19 @@ PROVENANCE_HIDDEN: True
 \end{lstlisting}
 
 \begin{whybox}{为什么这比手写 Prompt 模板更可靠？}
-在通用脚本中，开发者常因忘记检查 \code{caller.authenticated}、写错过滤字段名（例如把 \code{"sales\_rep"} 拼成 \code{"salesRep"}）或截断超长文本时把系统红线截断而酿成数据泄露事故。Mnemo 的 \code{view} 语法在编译期即校验 \code{strip} 字段真实存在，在运行期保证未认证主体 Fail-Closed 降级为空视图、\code{must} 铁律永不截断且带外元数据零泄漏。
+在通用脚本中，开发者常因忘记检查 \code{caller.authenticated}、写错过滤字段名（例如把 \code{"sales\_rep"} 拼成 \code{"salesRep"}）或截断超长文本时把系统必选规则截断而导致数据泄露。Mnemo 的 \code{view} 语法在编译期即校验 \code{strip} 字段是否真实存在，在运行期保证未认证访客默认返回空视图、\code{must} 必选规则永不截断，且内部元数据不会混入提示词。
 \end{whybox}
 
 % ----------------------------------------------------------------------------
-\subsection{简单样例：双方案并行沙箱修 Bug 与防“带病合并”}
+\subsection{简单样例：双方案并行沙箱修 Bug 与防“审查后篡改”}
 
 \paragraph{业务场景}
 线上支付模块出现浮点数精度丢分 Bug，系统总预算为 1000 Token。我们编写一个自动化热修复工作流（完整源码见\textbf{附录一}）：
 \begin{enumerate}[leftmargin=2em]
-  \item 用 \code{using sub\_budget = carve(total\_budget, tokens = 600, calls = 6)} 借出 600 Token，再用 \code{split(sub\_budget, 0.5)} 仿射均分给两个并行修复分支（原绑定 \code{sub\_budget} 立即消耗，编译期杜绝预算双花）；
+  \item 用 \code{using sub\_budget = carve(total\_budget, tokens = 600, calls = 6)} 借出 600 Token，再用 \code{split(sub\_budget, 0.5)} 均分给两个并行修复分支（原变量 \code{sub\_budget} 随之失效，编译期防止预算被重复分配）；
   \item 分支 \code{fix\_decimal} 与 \code{fix\_quick} 分别在独立的写时复制沙箱 \code{using sb = sandbox(caps = [fs.rw, net.deny, sim.exec], ...)} 中修改 \code{payment.py} 并运行测试，且各自持有互不可见的 \code{private let notes}；
   \item 分支 \code{fix\_quick} 因负金额退款回归失败调用 \code{abort(...)}，离开作用域时其沙箱自动销毁且未花预算自动退回父账户；
-  \item 存活分支 \code{fix\_decimal} 产出快照 \code{patch\_a}（静态版本 \code{v1}），送入单层版本多态盲审函数 \code{blind\_audit<v, r>} 签发 \code{Witness<v1, r0>}，最后由 \code{merge} 核验版本符号与 SHA-256 哈希后合入主分支。
+  \item 存活分支 \code{fix\_decimal} 产出快照 \code{patch\_a}（静态版本 \code{v1}），送入带版本参数的匿名审查函数 \code{blind\_audit<v, r>} 签发审查凭证 \code{Witness<v1, r0>}，最后由 \code{merge} 核验版本标识与 SHA-256 哈希后合入主分支。
 \end{enumerate}
 
 \paragraph{实测运行输出（退出码 0，三次工具调用共耗 30 Token，剩余 570 退回总预算得 970）}
@@ -1178,8 +1179,8 @@ HOTFIX_MERGED: True
 BUDGET_START: 1000 BUDGET_AFTER_REFUND: 970
 \end{lstlisting}
 
-\paragraph{防“审后偷改代码”编译期拦截实测（退出码 1）}
-假如有人在盲审签发 \code{witness\_v1: Witness<v1, r0>} 后又修改快照生成了 \code{patch\_v2: Snapshot<v2>}，却试图拿旧见证执行 \code{merge(base = CodebaseMem, cand = patch\_v2, proof = witness\_v1)}，编译器无需运行程序即刻报错：
+\paragraph{防“审查通过后篡改代码”编译期拦截实测（退出码 1）}
+假如有人在审查签发 \code{witness\_v1: Witness<v1, r0>} 后又修改快照生成了 \code{patch\_v2: Snapshot<v2>}，却试图拿旧凭证执行 \code{merge(base = CodebaseMem, cand = patch\_v2, proof = witness\_v1)}，编译器无需运行程序即刻报错：
 \begin{lstlisting}[style=errOut]
 $ python3 mnemo.py check ex4_stale_witness_bad.mn
 VersionMismatchError[E2011]: merge() rejected stale witness: candidate has version 'v2',
@@ -1194,18 +1195,18 @@ VersionMismatchError[E2011]: merge() rejected stale witness: candidate has versi
 \end{lstlisting}
 
 \begin{whybox}{为什么这在 Python 中极其复杂？}
-要在 Python 中同时做到：（1）多分支隔离临时目录且崩溃 0 泄漏；（2）编译期禁止两分支互相偷看私有草稿；（3）防止预算被两个协程重复扣除且子任务失败自动退回余额；（4）编译期绑定“盲审结论与代码精确版本”，需要混合使用 \code{tempfile}、多层 \code{try/finally}、进程隔离、分布式账本锁与自定义哈希中间件，代码量通常超过 300 行且仍无法提供静态编译期保证。Mnemo 将整个端到端流程浓缩在数十行直观声明中。
+要在 Python 中同时做到：（1）多分支隔离临时目录且崩溃 0 泄漏；（2）编译期禁止两分支互相读取私有草稿；（3）防止预算被两个协程重复扣除且子任务失败自动退回余额；（4）编译期绑定“审查结论与代码精确版本”，需要混合使用 \code{tempfile}、多层 \code{try/finally}、进程隔离、分布式账本锁与自定义哈希中间件，代码量通常超过 300 行且仍无法提供编译期静态保证。在 Mnemo 中，用数十行代码即可清晰表达整个端到端流程。
 \end{whybox}
 
 % ----------------------------------------------------------------------------
-\subsection{复杂样例：生产数据库迁移审批流水线（跨进程挂起与零重复恢复）}
+\subsection{复杂样例：生产数据库迁移审批流水线（跨进程暂停与零重复恢复）}
 
 \paragraph{业务场景}
-大型订单库准备分库迁移，系统派出保守派 \code{RiskArchitect} 与激进派 \code{GrowthArchitect} 两位架构师智能体并行起草迁移方案（完整源码见\textbf{附录二}）。两者产生分歧后，工作流调用 \code{diff(..., strip\_identity = true)} 生成匿名对比报告，并通过代数效应 \code{let decision = perform AskHuman(blind\_diff);} 挂起等待 DBA 总监审批。该流程跨越两个完全独立的操作系统进程：
+大型订单库准备分库迁移，系统派出保守派 \code{RiskArchitect} 与激进派 \code{GrowthArchitect} 两位架构师智能体并行起草迁移方案（完整源码见\textbf{附录二}）。两者产生分歧后，工作流调用 \code{diff(..., strip\_identity = true)} 生成匿名对比报告，并通过代数效应 \code{let decision = perform AskHuman(blind\_diff);} 暂停等待 DBA 总监审批。该流程跨越两个完全独立的操作系统进程：
 
 \begin{enumerate}[leftmargin=2em]
-  \item \textbf{进程 A（首次运行）}：完成两次昂贵的架构师模型推理后，在 \code{AskHuman} 处自动清理沙箱、丢弃未提交事务覆盖层，将效应日志序列化至 \code{ex5.ckpt.json} 并以退出码 \code{3} 优雅退出；
-  \item \textbf{进程 B（数小时后恢复）}：DBA 总监选定 \code{risk\_team} 方案，执行 \code{mnemo.py resume} 注入人类裁决。VM 按词法路径重放日志——\textbf{两位架构师的模型调用 100\% 命中缓存（\code{live\_agent\_calls = 0, replayed\_agent\_calls = 2}），绝不重复花钱也绝不因模型随机性改变之前已经给人类审阅过的方案}；随后将裁决以最高信任等级 \code{@Trusted} 同时落盘至 SQLite 记忆图与人类可读的 Markdown Vault。
+  \item \textbf{进程 A（首次运行）}：完成两次昂贵的架构师模型推理后，在 \code{AskHuman} 处自动清理沙箱、丢弃未提交的临时事务缓冲，将调用日志序列化至 \code{ex5.ckpt.json} 并以退出码 \code{3} 正常暂停退出；
+  \item \textbf{进程 B（数小时后恢复）}：DBA 总监选定 \code{risk\_team} 方案，执行 \code{mnemo.py resume} 注入人工裁决。VM 按调用路径重放日志——\textbf{两位架构师的模型调用 100\% 命中缓存（\code{live\_agent\_calls = 0, replayed\_agent\_calls = 2}），既不重复花钱，也不会因模型输出随机性改变之前已经给人工审阅过的方案}；随后将裁决以最高可信等级 \code{@Trusted} 同时落盘至 SQLite 记忆图与人类可读的 Markdown Vault。
 \end{enumerate}
 
 \paragraph{跨进程实测输出（进程 A 退出码 3，进程 B 退出码 0）}
@@ -1261,12 +1262,12 @@ version: 1
 \end{lstlisting}
 
 \begin{whybox}{为什么这比 LangGraph Checkpointer 更简洁安全？}
-在普通 Python 脚本中调用 \code{input()} 阻塞等待数小时的审批既不可靠也无法跨进程恢复；而使用 LangGraph 等图编排框架时，必须把一段自然顺序代码强行拆碎为多个节点函数与状态转换边，并额外配置外部 Checkpointer 数据库；若单个节点内包含并行多次 LLM 调用，断点重跑极易触发重复计费或产物漂移。Mnemo 通过语言级代数效应 \code{perform AskHuman} + 词法路径重放，让开发者按最直白的顺序代码写出“可跨进程挂起、零重复调用、原子事务落盘”的生产级审批流。
+在普通 Python 脚本中调用 \code{input()} 阻塞等待数小时的审批既不可靠也无法跨进程恢复；而使用 LangGraph 等图编排框架时，必须把一段自然顺序代码强行拆碎为多个节点函数与状态转换边，并额外配置外部 Checkpointer 数据库；若单个节点内包含并行多次 LLM 调用，断点重跑极易触发重复计费或产物漂移。Mnemo 通过语言级代数效应 \code{perform AskHuman} + 调用路径日志重放，让开发者按最直白的顺序代码写出“可跨进程暂停、零重复调用、原子事务落盘”的生产级审批流。
 \end{whybox}
 
 \begin{notebox}{实用速查：CLI 工具链与真实大模型（OpenAI 协议）零依赖接入}
-\code{mnemo.py} 提供 7 个统一子命令：\code{check}（静态检查）、\code{run}（运行）、\code{resume}（审批恢复）、\code{inspect-mem}（审计 SQLite 记忆图）、\code{gc}（衰减与矛盾边扫描）、\code{models}（查询端点模型）与 \code{dump-ast}（导出 AST），全部支持 \code{--json} 输出；统一退出码为 \code{0}（成功）、\code{1}（静态拦截）、\code{2}（运行期错误）、\code{3}（审批挂起）。\\[3pt]
-通过 \code{--provider openai} 可零依赖直接接入任意兼容 OpenAI Chat Completions 协议的模型端点（自动读取 \code{INTERN\_BASE\_URL} / \code{OPENAI\_BASE\_URL}、\code{INTERN\_API\_KEY} / \code{OPENAI\_API\_KEY} 与 \code{--model}）。在真实大模型模式下，带外血缘隐藏、盲审 \code{strip}、\code{Witness<v, r>} 与挂起零重复调用等语义保持完全一致。
+\code{mnemo.py} 提供 7 个统一子命令：\code{check}（静态检查）、\code{run}（运行）、\code{resume}（审批恢复）、\code{inspect-mem}（审计 SQLite 记忆图）、\code{gc}（过期衰减与冲突边扫描）、\code{models}（查询端点模型）与 \code{dump-ast}（导出 AST），全部支持 \code{--json} 输出；统一退出码为 \code{0}（成功）、\code{1}（静态拦截）、\code{2}（运行期错误）、\code{3}（审批暂停）。\\[3pt]
+通过 \code{--provider openai} 可零依赖直接接入任意兼容 OpenAI Chat Completions 协议的模型端点（自动读取 \code{INTERN\_BASE\_URL} / \code{OPENAI\_BASE\_URL}、\code{INTERN\_API\_KEY} / \code{OPENAI\_API\_KEY} 与 \code{--model}）。在真实大模型模式下，独立元数据隐藏、匿名评审 \code{strip}、审查凭证 \code{Witness<v, r>} 与暂停零重复调用等行为保持完全一致。
 \end{notebox}
 
 % ============================================================================
@@ -1298,7 +1299,7 @@ version: 1
 \section*{附录一\quad 简单样例代码}
 \addcontentsline{toc}{section}{附录一\quad 简单样例代码}
 
-以下为第 4.4 节“双方案并行沙箱修 Bug 与盲审签发合并”的完整可运行 Mnemo 源码：
+以下为第 4.4 节“双方案并行沙箱修 Bug 与审查凭证合并”的完整可运行 Mnemo 源码：
 
 \begin{lstlisting}[style=mnemoStyle]
 lattice Trust {
@@ -1320,7 +1321,7 @@ agent BlindReviewer reads [CodebaseMem.release_rules]
 tool edit_code(path: string, content: string) -> bool caps [fs.rw];
 tool run_tests(cmd: string) -> string caps [sim.exec];
 
-// 单层版本多态盲审函数：Witness<v, r> 将审查结论精确绑定到快照 v 与规则 r
+// 带版本参数的匿名审查函数：Witness<v, r> 将审查结论精确绑定到快照 v 与规则 r
 func blind_audit<v, r>(patch: Snapshot<v>, rules: Pinned<r>)
     -> Witness<v, r> effects [InvokeModel] {
     let review_ctx = view {
@@ -1335,7 +1336,7 @@ workflow main(total_budget: Budget) -> bool effects [InvokeModel] {
     let r0 = pin(CodebaseMem.release_rules);
     let start_tokens = total_budget.tokens;
 
-    // 词法借用 600 Token；退出块时自动递归退回全部未消耗余额
+    // 临时借用 600 Token；退出块时自动递归退回全部未消耗余额
     using sub_budget = carve(total_budget, tokens = 600, calls = 6) {
         let (budget_a, budget_b) = split(sub_budget, 0.5);
 
@@ -1380,7 +1381,7 @@ workflow main(total_budget: Budget) -> bool effects [InvokeModel] {
 \section*{附录二\quad 复杂样例代码}
 \addcontentsline{toc}{section}{附录二\quad 复杂样例代码}
 
-以下为第 4.5 节“生产数据库迁移审批流水线（跨进程挂起与零重复恢复）”的完整可运行 Mnemo 源码：
+以下为第 4.5 节“生产数据库迁移审批流水线（跨进程暂停与零重复恢复）”的完整可运行 Mnemo 源码：
 
 \begin{lstlisting}[style=mnemoStyle]
 lattice Trust {
@@ -1425,7 +1426,7 @@ workflow main(migration_topic: string) -> string effects [InvokeModel, AskHuman]
     // 2. 生成剥离智能体身份的匿名对比报告
     let blind_diff = diff(plan_conservative, plan_aggressive, strip_identity = true);
 
-    // 3. 触发可挂起代数效应：首次运行保存检查点退出（码 3），恢复时直接取人类裁决
+    // 3. 触发可挂起代数效应：首次运行保存检查点退出（码 3），恢复时直接取人工裁决
     let decision = perform AskHuman(blind_diff);
 
     // 4. 恢复后以 @Trusted 写入 SQLite 记忆图并自动导出 Markdown Vault
@@ -1579,10 +1580,10 @@ def parse_compact_expr(self) -> CompactExpr:
 \section*{附录五\quad 静态语义检查与运行时核心代码（部分）}
 \addcontentsline{toc}{section}{附录五\quad 静态语义检查与运行时核心代码（部分）}
 
-摘自 \code{core/typechecker.py}（借用预算冻结与退回检查）与 \code{core/effects.py}（词法路径重放日志）。
+摘自 \code{core/typechecker.py}（预算临时借用冻结与退回检查）与 \code{core/effects.py}（确定性调用路径重放日志）。
 
 \begin{lstlisting}[style=pyStyle]
-# core/typechecker.py: using sub = carve(parent_budget, ...) 词法借用与逃逸检查
+# core/typechecker.py: using sub = carve(parent_budget, ...) 临时借用与逃逸检查
 if isinstance(parent_expr, IdentExpr):
     parent_binding = self._lookup_var(parent_expr.name)
     if parent_binding is not None:
@@ -1611,7 +1612,7 @@ finally:
 \end{lstlisting}
 
 \begin{lstlisting}[style=pyStyle]
-# core/effects.py: 确定性词法路径键生成器与重放日志（Durable Effect Replay）
+# core/effects.py: 确定性调用路径键生成器与重放日志（Durable Effect Replay）
 class EffectPathStack:
     def __init__(self, root: str = "main") -> None:
         self._scopes: list[str] = [root]
