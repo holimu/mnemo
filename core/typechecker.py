@@ -2255,6 +2255,18 @@ class TypeChecker:
         mname, lname = layer_v.layer_path.split(".")
         layer = self.memories[mname].layers[lname]
 
+        if self.memories[mname].region == "tenant" and layer.kind in ("fact", "lesson"):
+            has_tenant_kw = any(a.name == "tenant" for a in expr.args[2:])
+            if not has_tenant_kw:
+                raise MemoryAccessError(
+                    f"assert() into tenant-isolated memory '{layer.full_path}' requires an explicit 'tenant = ...' argument",
+                    span=expr.span,
+                    source=self.source,
+                    expected="assert(layer, item, tenant = principal_or_id)",
+                    actual="missing tenant argument",
+                    fix_hint="pass 'tenant = \"alice\"' or 'tenant = caller' so the record cannot leak into shared memory",
+                )
+
         if layer.kind == "rule":
             if not self.lattice.leq(item_v.prov, self.lattice.bottom, span=expr.args[1].span, source=self.source):
                 raise MemoryAccessError(

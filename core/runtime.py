@@ -478,18 +478,19 @@ class OpenAICompatibleProvider(BaseModelProvider):
         end = cleaned.rfind("}")
         if start != -1 and end != -1 and end > start:
             cleaned = cleaned[start : end + 1]
-        try:
-            parsed = json.loads(cleaned)
-            if isinstance(parsed, dict):
-                return {
-                    "assert": parsed.get("assert") if isinstance(parsed.get("assert"), list) else [],
-                    "supersede": parsed.get("supersede") if isinstance(parsed.get("supersede"), list) else [],
-                    "retract": parsed.get("retract") if isinstance(parsed.get("retract"), list) else [],
-                    "lesson": parsed.get("lesson") if isinstance(parsed.get("lesson"), list) else [],
-                    "_parse_ok": True,
-                }
-        except json.JSONDecodeError:
-            pass
+        for candidate in (cleaned, re.sub(r",\s*([}\]])", r"\1", cleaned)):
+            try:
+                parsed = json.loads(candidate)
+                if isinstance(parsed, dict):
+                    return {
+                        "assert": parsed.get("assert") if isinstance(parsed.get("assert"), list) else [],
+                        "supersede": parsed.get("supersede") if isinstance(parsed.get("supersede"), list) else [],
+                        "retract": parsed.get("retract") if isinstance(parsed.get("retract"), list) else [],
+                        "lesson": parsed.get("lesson") if isinstance(parsed.get("lesson"), list) else [],
+                        "_parse_ok": True,
+                    }
+            except json.JSONDecodeError:
+                continue
         return {"assert": [], "supersede": [], "retract": [], "lesson": [], "_parse_ok": False}
 
     def invoke(
@@ -524,6 +525,8 @@ class OpenAICompatibleProvider(BaseModelProvider):
                 "temperature": self.temperature,
                 "max_tokens": eff_max_tokens,
             }
+            if method == "extract":
+                req_body["response_format"] = {"type": "json_object"}
             raw_resp = self._transport(self.chat_url, "POST", self._headers(), req_body, self.timeout)
             text = self._extract_content(raw_resp)
             usage = raw_resp.get("usage") if isinstance(raw_resp.get("usage"), dict) else {}

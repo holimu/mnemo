@@ -407,11 +407,14 @@ class MemoryGraph:
             if isinstance(ep.payload, dict):
                 lesson_payload = dict(ep.payload)
                 if key_fields:
+                    text_val = str(lesson_payload.get("text") or "")
+                    text_prefix = text_val.split(":", 1)[0].strip() if ":" in text_val else ""
                     for kf in key_fields:
                         if kf not in lesson_payload:
                             lesson_payload[kf] = str(
                                 lesson_payload.get("topic")
                                 or lesson_payload.get("pattern")
+                                or text_prefix
                                 or ep.node_id
                             )
             else:
