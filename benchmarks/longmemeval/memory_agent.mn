@@ -1,0 +1,75 @@
+// End-to-End LongMemEval Memory Agent in Mnemo (100% .mn: write + evolve + rank + expand + answer)
+// Statically verified by `mnemo.py check` and executed by `MnemoVM` over SQLite.
+// Zero Python extraction or prompt-assembly glue.
+
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+struct SessionLog {
+    session_date: string,
+    text: string
+}
+
+memory UserMem {
+    rule policy pinned = [
+        "Answer the user's question concisely and directly using ONLY the provided memory.",
+        "Pay close attention to session_date, [SOURCE EVIDENCE], and Question Date for temporal calculations and latest updates.",
+        "If the memory does not contain enough information to answer the question, explicitly say that the information was not mentioned and do not guess."
+    ];
+    fact facts: UserFact key(topic) {
+        topic: string,
+        detail: string,
+        session_date: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    lesson prefs: UserNote key(topic) {
+        topic: string,
+        note: string,
+        session_date: string
+    } half_life(30);
+    episode history;
+}
+
+agent Curator reads [UserMem.policy, UserMem.facts, UserMem.history]
+              writes [UserMem.facts, UserMem.prefs, UserMem.history]
+              effects [InvokeModel];
+
+agent MemoryQA reads [UserMem.policy, UserMem.facts, UserMem.prefs, UserMem.history]
+               writes [UserMem.history]
+               effects [InvokeModel];
+
+workflow ingest_session(session_date: string, transcript: string) -> int effects [InvokeModel] {
+    // 1. Persist raw session into Episode layer so facts can link via source_refs
+    let ep = UserMem.history.append(
+        SessionLog { session_date: session_date, text: transcript } @ Verified
+    );
+    // 2. Schema-enforced extraction & versioned commit (assert / supersede / retract / lesson)
+    let applied = Curator.extract(
+        transcript,
+        session_date = session_date,
+        source = ep,
+        facts = UserMem.facts,
+        lessons = UserMem.prefs
+    );
+    return applied;
+}
+
+workflow answer_question(question: string, question_date: string) -> string effects [InvokeModel] {
+    // Two-tier declarative memory view:
+    // - must:     pinned instructions (never truncated)
+    // - facts:    Active-only BM25-ranked structured facts (Superseded & Retracted excluded)
+    // - recall:   decaying user preferences / notes
+    // - evidence: on-demand raw dialogue drill-down via source_refs
+    let ctx = view {
+        must:     UserMem.policy,
+        facts:    UserMem.facts.active().query(question, top_k = 12),
+        recall:   UserMem.prefs.query(question, top_k = 4),
+        evidence: expand(UserMem.facts, question, top_k = 2),
+        budget:   1500
+    };
+    let prompt_q = "Question Date: " + question_date + " | Question: " + question;
+    let ans = MemoryQA.answer(ctx, prompt_q);
+    return ans;
+}

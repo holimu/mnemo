@@ -19,6 +19,8 @@ checkpoint*.json
 review_bundle.txt
 vault_out/
 tmp_vault/
+benchmarks/data/
+benchmarks/results/
 
 # OS & editor files
 .DS_Store
