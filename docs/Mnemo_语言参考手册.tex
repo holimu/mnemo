@@ -267,7 +267,7 @@
     \toprule
     \textbf{语言版本} & Mnemo v1.1（源文件扩展名 \code{.mn}） \\
     \textbf{实现约束} & Python 3.10+ 纯标准库编译器与虚拟机（零第三方运行时依赖） \\
-    \textbf{核心范式} & 分层记忆图 $\cdot$ 可信度安全格 $\cdot$ 预算所有权 $\cdot$ 审查凭证 $\cdot$ 可挂起效应 \\
+    \textbf{核心定位} & 分层记忆模型 $\cdot$ 声明式记忆视图 $\cdot$ 受控记忆演化 $\cdot$ 面向 AI 编写的编译期检查 \\
     \textbf{报告范围} & 语言设计背景、词法/语法/指称语义、编译器与运行时实现、运行实例与源码附录 \\
     \bottomrule
   \end{tabular}
@@ -293,21 +293,21 @@
 
 \subsection{背景与设计驱动}
 
-随着大语言模型（LLM）与自主多智能体系统（Multi-Agent Systems, MAS）逐步进入软件工程、科研文献分析、运维应急与企业合规审批等长周期任务，程序的基本运行形态已经从传统的“CPU 顺序指令流”转变为“\textbf{模型推理 + 沙箱工具执行 + 长期记忆管理 + 人工审批协同}”。
+过去几十年里，几乎所有主流编程语言（C、Java、Python）都建立在同一个底层假设之上：\textbf{代码逻辑是程序的主角，内存只是被动存放变量的容器}。往变量 \code{x} 里存入一个值，它不会自己过期，也不会因为读取者的角色不同而呈现不同内容，程序怎么运行完全由确定性的 \code{if/for} 与函数调用决定。
 
-然而，当前工业界与学术界开发多智能体应用几乎全部停留在通用脚本语言（尤其是 Python）之上的第三方编排框架或记忆中间件层，例如开源工作流图框架 \textbf{LangGraph}~\cite{langgraph}、多角色对话框架 \textbf{AutoGen}~\cite{autogen} 与 \textbf{CrewAI}~\cite{crewai}，开源记忆中间件 \textbf{Mem0}~\cite{mem0} 与 \textbf{Letta (MemGPT)}~\cite{memgpt}，以及面向提示词编程与推理加速的 \textbf{DSPy}~\cite{dspy} 与 \textbf{SGLang}~\cite{sglang}。这些开源生态极大降低了搭建智能体原型的门槛，但由于宿主语言（Python）缺乏针对“记忆可信度、并发隐私隔离、资源预算守恒与断点续跑”的类型系统与编译器约束，实际工程中经常出现五类难以靠框架层补丁彻底解决的问题：
+但在大语言模型（LLM）驱动的多智能体系统中，这个关系发生了根本反转：\textbf{长期记忆才是系统的“大脑”，放进智能体上下文窗口里的记忆内容，直接决定了智能体接下来的行为}。当前工业界和学术界开发多智能体应用大多建立在 Python 之上的第三方框架或记忆中间件，例如工作流编排框架 \textbf{LangGraph}~\cite{langgraph}、多角色协作框架 \textbf{AutoGen}~\cite{autogen} 与 \textbf{CrewAI}~\cite{crewai}，记忆中间件 \textbf{Mem0}~\cite{mem0} 与 \textbf{Letta (MemGPT)}~\cite{memgpt}，以及面向提示词编程的 \textbf{DSPy}~\cite{dspy} 与 \textbf{SGLang}~\cite{sglang}。这些开源生态让原型开发变得很快，但因为通用宿主语言本身没有“智能体记忆”这一抽象，开发者被迫把同一份知识劈成两个割裂的世界来维护——一边是 Python 字典、SQLite 表和向量库（程序能操作，但大模型无法直接感知），另一边是塞进模型上下文的扁平字符串（大模型能读，但在语言里只是毫无结构的 \code{str}）。
+
+这种根本割裂，直接导致多智能体系统进入长周期、多角色协作后出现三类结构性难题：
 
 \begin{enumerate}[leftmargin=2em]
-  \item \textbf{摘要压缩导致规则遗忘与可信度污染}：长对话超过上下文窗口时必须调用模型做摘要（Compaction）。在通用语言中，摘要结果只是普通 \code{str}：一方面系统必选规则很容易在截断或改写中被丢弃；另一方面，来自外部网页或恶意用户的不可信文本（\code{@Untrusted}）只要经过一次模型转述，其来源可信度标记就会丢失，极易被误当成高可信知识写入长期记忆库，造成可信度污染或间接提示注入持久化。
-  \item \textbf{知识更新冲突与已废弃规定重新回流}：基于向量检索的记忆中间件擅长模糊召回，但缺乏带逻辑主键与禁止项记录的版本管理机制。当一条过时或违规的旧规定被人工废弃后，历史聊天记录在后续做经验提炼（Distillation）时，仍可能把旧说法重新提取并写回知识库。
-  \item \textbf{多租户与并行分支数据串话}：多个智能体共享同一个 Python 状态字典或工作目录时，容易出现并行分支互相读取私有草稿，或在多租户场景下因为漏写一行权限判断，就把客户 A 的合同条款拼进客户 B 或未登录访客的提示词中。
-  \item \textbf{沙箱泄漏、预算重复分配与审查后代码被篡改}：当并行修复代码的某个智能体中途失败退出时，常遗留未清理的临时目录或未退回的 Token 额度；更隐蔽的是，如果候选补丁在通过审查后又被改写，普通脚本无法在编译期阻止程序拿着旧审查结论去合并新代码。
-  \item \textbf{人工审批暂停导致恢复时重复调用}：遇到高风险决策需要暂停等待人工审批时，普通脚本无法跨进程保存现场并恢复执行；即便借助外部状态机框架，只要节点内部包含多次大模型调用，进程重启恢复时就容易重复触发暂停前已经执行过的推理调用。
+  \item \textbf{上下文组装沦为脆弱的字符串拼接}：多智能体协作最核心的难点之一，是精确控制“每个角色该看什么、不该看什么、上下文超长时该裁掉什么”。在 Python 中，这些逻辑散落在满屏的 \code{f-string} 拼接、手写截断和字段过滤代码里——代码一复杂，从源码上根本看不出某个智能体到底看到了哪些信息，也极易在长度截断或重构时把关键规则切掉。
+  \item \textbf{长周期记忆必然失真、冲突与退化}：单轮问答用什么语言写差别不大，但只要任务拉长到几十轮、跨越多个会话，扁平的对话记录和向量存储就会不可避免地变乱：新旧结论同时被召回导致模型自相矛盾；摘要压缩丢掉前期定好的约束；人工废弃的旧规定在后台总结历史对话时被重新写回；来自网页抓取的猜测、模型临时推断与验证过的正式结论混在同一个文本池子里，跑着跑着出现“自己编、自己信、越传越真”的记忆污染。
+  \item \textbf{难以被 AI 自身可靠编写与检查}：在 AI 辅助甚至由 AI 直接编写多智能体工作流的趋势下，大模型写 Python 编排胶水代码时，最常犯的错误恰恰是“语法全对、一跑就歪”——拼错要隐藏的字段名、压缩对话忘了保留核心约束、把未经核验的草稿直接写入正式事实库，或并行任务互相覆盖共享状态。通用语言编译器看不懂这些关于“记忆如何流转”的约定，只能等到真金白银调完大模型、产出错误结果后才能排查。
 \end{enumerate}
 
-借鉴编程语言理论中已得到广泛验证的机制——\textbf{Jif / JFlow}~\cite{jif} 的信息流安全格、\textbf{Rust}~\cite{rust} 的资源所有权与词法作用域管理，以及 \textbf{Koka}~\cite{koka} 的代数效应类型系统——我们设计并实现了一门面向多智能体开发的编程语言 \textbf{Mnemo}（源文件扩展名 \code{.mn}）。Mnemo 的设计思路很直接：\textbf{把记忆作为语言内建的数据结构统一管理，而不是散落拼接的字符串；把高危安全检查前移到编译期，在调用模型之前就拦住低级错误}。
+正如 SQL 把数据查询从手工文件循环中解放出来、React 把界面更新从手工拼接 HTML 中解放出来一样，我们设计并实现了一门以记忆为核心的编程语言 \textbf{Mnemo}（源文件扩展名 \code{.mn}）。Mnemo 的核心思路非常直接：\textbf{把记忆升格为语言内建的数据结构与计算中心，由语言统一管理记忆的分层、视角组装、演化规则与可信流转；同时借鉴 Jif~\cite{jif}、Rust~\cite{rust} 与 Koka~\cite{koka} 的成熟语言机制，把记忆约定前移到编译期检查，让开发者和 AI 写完代码就能在调用大模型之前先排错}。
 
-表~\ref{tab:comparison} 从六个工程维度将 Mnemo 与主流开源多智能体编排框架、开源记忆中间件及开源 LLM 编程框架进行横向对比。
+表~\ref{tab:comparison} 从六个核心维度将 Mnemo 与主流开源多智能体框架、记忆中间件及 LLM 编程框架进行对比。
 
 \begin{table}[htb!]
   \centering
@@ -324,19 +324,19 @@
     >{\hsize=1.40\hsize\raggedright\arraybackslash}X
   }
     \toprule
-    \textbf{工程维度} & \textbf{LangGraph / AutoGen / CrewAI} & \textbf{Mem0 / Letta (MemGPT)} & \textbf{DSPy / SGLang} & \textbf{Mnemo (v1.1)} \\
+    \textbf{设计维度} & \textbf{LangGraph / AutoGen / CrewAI} & \textbf{Mem0 / Letta (MemGPT)} & \textbf{DSPy / SGLang} & \textbf{Mnemo (v1.1)} \\
     \midrule
-    记忆抽象与更新 & Python 状态字典与手工 Prompt 拼接 & 向量检索 / 分页上下文块 & 提示词签名与模板参数 & 分层记忆图（规则/事实/经验/日志）+ 强类型 Schema + 逻辑主键 \code{key} \\
-    防可信度污染 & 无内建信息流追踪 & 无编译期来源校验 & 无可信度安全格 & 信任格 + \code{compact} 防虚抬静态拦截 + 纯校验函数 \code{declassify} \\
-    废弃项防回流 & 应用层手写删除逻辑 & 向量删除，难防历史重写 & 无长期记忆生命周期 & \code{supersede}/\code{retract} 禁止项列表 + \code{distill} 自动跳过 \\
-    多租户与匿名评审 & 手写字段过滤与鉴权判断 & 运行时元数据过滤 & 手工构造模板 & 声明式 \code{view} 静态校验 \code{strip} + 未认证默认返回空视图 \\
-    并发隔离与预算 & 共享状态，靠限流兜底 & 无预算所有权类型 & 运行时并发调度 & \code{parallel} 区域隔离 + 作用域自动回收沙箱 + 防重复分配预算 \\
-    审批暂停与凭证 & 外部图节点 Checkpointer & 依赖外部持久服务 & 同步流式调用为主 & 代数效应 \code{perform AskHuman} 零重复重放 + 审查凭证 \code{Witness<v,r>} \\
+    记忆与上下文抽象 & Python 状态字典与手工 Prompt 拼接 & 向量检索 / 分页上下文块 & 提示词签名与模板参数 & 语言内建四层记忆 + 声明式 \code{view} 视图（取代手拼字符串） \\
+    长周期记忆演化 & 应用层手写增删与覆盖逻辑 & 向量删除，难防历史总结回流 & 无长期记忆生命周期 & \code{assert} / \code{supersede} / \code{retract} / \code{distill} / \code{decay} 与禁止项列表 \\
+    压缩保真与可信度 & 摘要为普通 \code{str}，易丢规则和来源 & 无编译期来源等级校验 & 无可信度传播机制 & 可信度安全格 + \code{compact} 必保规则且不虚抬等级 + 纯 \code{declassify} \\
+    多角色视角控制 & 手写字段过滤与权限判断 & 运行时元数据过滤 & 手工构造提示模板 & 编译期校验 \code{strip} 字段 + 未认证默认空视图 + 并行分支私有隔离 \\
+    面向 AI 的静态检查 & 仅运行期暴露，难做编译期排错 & 运行期校验为主 & 运行期校验为主 & 写完代码先过编译检查 + \code{--json} 结构化报错与修复建议 \\
+    配套执行与落盘 & 外部图节点 Checkpointer & 依赖外部持久服务 & 同步流式调用为主 & 作用域沙箱/预算守恒 + 审查凭证 \code{Witness<v,r>} + 断点零重复恢复 \\
     \bottomrule
   \end{tabularx}
 \end{table}
 
-在工程实现上，Mnemo 采用“核心语言与静态验证前端（Layer 1）+ 记忆图与可挂起运行时内核（Layer 2）+ 可插拔存储与模型驱动（Layer 3）”的三层架构（图~\ref{fig:arch}）。整个编译器与运行时核心（\code{mnemo.py} 与 \code{core/}）严格仅使用 Python 3.10+ 标准库，零第三方运行时依赖，默认提供离线确定性模拟后端用于稳定测试，同时内建零依赖的 OpenAI 兼容协议驱动以直接接入真实大模型。
+在工程实现上，Mnemo 采用三层架构（图~\ref{fig:arch}）：Layer 1 为语言前端与编译期检查器，Layer 2 为版本化记忆图与配套运行时内核，Layer 3 为可插拔存储与模型驱动。整个编译器与运行时核心（\code{mnemo.py} 与 \code{core/}）严格仅使用 Python 3.10+ 标准库，零第三方运行时依赖，默认内置离线确定性模拟后端用于稳定复现，同时提供零依赖的 OpenAI 兼容协议驱动直接对接真实大模型。
 
 \begin{figure}[htb!]
   \centering
@@ -349,19 +349,19 @@
     arr/.style={-{Stealth[length=2.2mm]}, thick, color=MnGray}
   ]
     \node[layer=MnTeal] (L3) {
-      {\bfseries\sffamily\small Layer 3：可插拔驱动与应用适配层（Pluggable Drivers）}\\[2pt]
+      {\bfseries\sffamily\small Layer 3：可插拔存储与模型驱动层（Pluggable Drivers）}\\[2pt]
       \code{MemoryBackend}（InMemory / SQLite / MarkdownVault）\;$|$\;\code{SandboxDriver}（CoW VirtualFS / TempDir）\\
       \code{ModelProvider}（Offline / OpenAI 兼容协议）\;$|$\;\code{EffectHandler}（CLI / JSON / Checkpoint-Resume）
     };
     \node[layer=MnBlue, below=of L3] (L2) {
-      {\bfseries\sffamily\small Layer 2：版本化记忆图与可挂起运行时内核（Mnemo VM）}\\[2pt]
-      内容寻址版本图（\code{memgraph.py}）\;\;$|$\;\;独立元数据与短编号视图（\code{view}）\;\;$|$\;\;作用域沙箱与预算守恒\\
-      受控摘要压缩（\code{compact}）\;\;$|$\;\;确定性调用日志重放（\code{effects.py}）\;\;$|$\;\;过期清理与冲突检查（\code{gc.py}）
+      {\bfseries\sffamily\small Layer 2：版本化记忆图与配套运行时内核（Mnemo VM）}\\[2pt]
+      内容寻址记忆图与演化操作（\code{memgraph.py}）\;$|$\;声明式视图投影（\code{view}）\;$|$\;受控压缩（\code{compact}）\\
+      配套支撑：作用域沙箱与预算守恒（\code{sandbox.py}）\;$|$\;断点日志重放（\code{effects.py}）\;$|$\;过期清理（\code{gc.py}）
     };
     \node[layer=MnPurple, below=of L2] (L1) {
-      {\bfseries\sffamily\small Layer 1：核心语言前端与静态安全检查器（Core PL Frontend）}\\[2pt]
+      {\bfseries\sffamily\small Layer 1：记忆语言前端与编译期检查器（Core PL Frontend）}\\[2pt]
       统一正则词法器与 LL(1) 递归下降解析器（\code{tokens.py} / \code{lexer.py} / \code{parser.py}）\\
-      记忆 Schema 校验 $\cdot$ 区域隔离 $\cdot$ 可信度安全格 $\cdot$ 预算所有权 $\cdot$ 审查凭证 \code{Witness<v,r>} $\cdot$ 代数效应检查
+      记忆 Schema 与视图检查 $\cdot$ 可信度流转 $\cdot$ 区域隔离 $\cdot$ 预算/凭证检查 \code{Witness<v,r>} $\cdot$ 代数效应检查
     };
     \draw[arr] (L1.north) -- (L2.south);
     \draw[arr] (L2.north) -- (L3.south);
@@ -372,23 +372,22 @@
 
 \subsection{语言特性}
 
-\paragraph{四类分层记忆与精确变更操作}
-Mnemo 将记忆按工程用途内建为四个独立层级：\code{rule}（默认 \code{pinned} 的强约束规则，压缩与截断时不会丢失）、\code{fact}（带强类型字段、逻辑主键 \code{key(...)} 与写入前校验 \code{on\_write} 的结构化事实）、\code{lesson}（带过期半衰期 \code{half\_life} 的历史经验）与 \code{episode}（短期任务对话记录）。配合 \code{assert}（写入并自动记录同主键冲突）、\code{supersede}（用新版本替代旧记录）、\code{retract}（废弃记录并登记到禁止项列表）、\code{distill}（从历史记录提炼经验并自动跳过已废弃项）与 \code{decay}（按时间衰减归档过时经验），把原本散落在应用层的复杂知识治理逻辑统一为确定性的语言原语。
+围绕“以记忆为核心”的主线，Mnemo 的语言特性分为\textbf{三大核心记忆能力}与\textbf{两项配套执行支撑}：
 
-\paragraph{可信度安全格与防摘要污染}
-每条记忆与每个运行期值都在独立元数据中隐式携带来源可信等级（默认格 \code{Trusted < Verified < Empirical < Untrusted}，支持用 \code{lattice} 自定义）。程序可在条件判断与写入校验中通过 \code{item.@provenance} 读取来源等级，但通过 \code{view} 渲染给模型时，这些内部元数据不会混入提示词正文。执行 \code{compact(ep) preserving [R]} 做摘要压缩时，编译器静态强制两项约束：（1）必须保留作用域内全部 \code{pinned} 必选规则；（2）压缩输出的可信等级取所有输入可信等级的上界（即不会高于最不可信的输入），禁止将 \code{@Untrusted} 外部内容经摘要误标为 \code{@Verified}；如需提升可信等级，必须经过禁止调用任何智能体或产生副作用的纯规则校验函数 \code{declassify}。
+\paragraph{核心能力一：分层记忆与声明式记忆视图（取代手拼 Prompt）}
+Mnemo 按长期记忆在系统中的实际角色内建了四个层级：\code{rule}（默认 \code{pinned} 的必选规则，截断与压缩时不会丢失）、\code{fact}（带强类型字段、逻辑主键 \code{key(...)} 与写入前校验 \code{on\_write} 的当前有效事实）、\code{lesson}（带过期半衰期 \code{half\_life} 的历史经验）与 \code{episode}（短期工作对话记录）。调用智能体时不再手工拼接提示词字符串，而是用 \code{view \{ must, facts, recall, tenant, strip, budget \}} 直接声明该角色要看哪几块记忆、Token 上限是多少、需要隐藏哪些敏感字段（编译期检查字段是否存在），以及按 \code{tenant(caller)} 自动切分访客视角（未认证调用方默认返回空视图）。代码本身就能清晰说明每个智能体看到了什么。
 
-\paragraph{声明式上下文视图、多租户隔离与匿名评审}
-开发者无需手写脆弱的 Prompt 字符串拼接，而是通过 \code{view \{ must, facts, recall, tenant, strip, budget \}} 声明上下文结构：必选规则不受 Token 预算截断；\code{strip} 列表在编译期检查字段是否存在，并在运行期自动移除作者等敏感字段以实现匿名评审；\code{tenant(caller)} 采用默认安全策略，未认证访客自动返回空视图，从语法层避免跨租户数据泄露。
+\paragraph{核心能力二：受控的记忆演化与来源可信度流转}
+为解决长周期运行中记忆变乱、新旧打架和猜测混入正式结论的问题，Mnemo 将记忆变更做成一组确定性语言操作：\code{assert}（写入并自动记录同主键冲突）、\code{supersede}（用新版本替代旧记录，旧记录不再出现在活跃查询中但保留历史追踪）、\code{retract}（废弃记录并登记到禁止项列表）、\code{distill}（从历史对话提炼经验时自动跳过已废弃项，防止旧规回流）与 \code{decay}（按时间衰减归档过时经验）。同时，每条记忆都在独立元数据中携带来源可信等级（默认 \code{Trusted < Verified < Empirical < Untrusted}，支持自定义 \code{lattice}），渲染给模型时不污染正文；执行 \code{compact(ep) preserving [R]} 压缩长对话时，编译器强制保留全部必选规则，且压缩结果不会高于最不可信输入的可信等级，必须经过不允许调用模型的纯规则校验函数 \code{declassify} 才能写入高可信事实层。
 
-\paragraph{作用域写时复制沙箱与防重复分配预算}
-\code{using sb = sandbox(caps = [...], budget = b) \{ ... \}} 将沙箱句柄严格绑定在词法作用域内（逃逸出块会报编译错误），静态核验工具调用是否超出允许的能力集合（例如 \code{fs.ro} 沙箱禁止调用 \code{fs.rw} 工具），并在正常结束、分支 \code{abort} 或审批暂停时自动回收（活跃沙箱数归零）。\code{Budget} 采用一次性所有权机制（即编程语言理论中的仿射类型）：\code{split} 拆分预算后会消耗原变量，在编译期防止预算被重复分配；\code{using sub = carve(b, tokens=..., calls=...)} 在块内临时借出额度并冻结父预算，退出作用域时自动退回未用完的余额。
+\paragraph{核心能力三：面向 AI 编写的编译期检查与结构化诊断}
+Mnemo 在设计之初就面向“由 AI 编写和迭代多智能体代码”的场景。所有记忆层 Schema、逻辑主键、\code{strip} 字段名、智能体 \code{reads/writes} 权限、压缩保规则、来源可信等级与版本匹配均在调用大模型之前静态校验，并且全部 CLI 命令支持 \code{--json} 结构化输出（包含精确行列位置、期望/实际类型和 \code{fix\_hint} 修复建议），让编码智能体无需消耗外部推理费用即可先修完逻辑错误再运行。
 
-\paragraph{版本绑定与双校验审查凭证}
-\code{fork}、\code{commit} 与 \code{pin} 为代码/记忆快照和规则集分配新鲜不可变的版本标识（如 \code{v1, r0}），支持带版本参数的函数 \code{func blind\_audit<v, r>(...)} 复用审查流程。合入操作 \code{merge(base, cand, proof)} 在编译期核对快照版本与审查凭证 \code{Witness<v, r>} 是否完全一致（防止审查通过后代码又被修改），并在运行期再次核对 SHA-256 内容哈希。
+\paragraph{配套支撑一：隔离探索沙箱、预算守恒与版本凭证}
+当多智能体需要在修改共享记忆或代码前并行试错时，\code{parallel} 保证各分支的 \code{private} 草稿互不可见；\code{using sb = sandbox(caps = [...], budget = b)} 提供词法作用域内的写时复制沙箱，无论分支正常结束、中途 \code{abort} 还是暂停都能自动回收；\code{Budget} 通过 \code{split} 与 \code{using sub = carve(...)} 防止预算重复分配并在退出时退回余额；\code{fork}/\code{commit}/\code{pin} 与审查凭证 \code{Witness<v, r>} 在编译期与运行期双重核对版本，确保合入主记忆库的结果与审查通过的快照完全一致。
 
-\paragraph{代数效应与断点零重复恢复}
-函数与工作流须显式声明 \code{effects [InvokeModel, AskHuman]}。遇到 \code{perform AskHuman(diff)} 时，VM 关闭沙箱、将按调用路径索引的外部调用日志持久化至 \code{checkpoint.json} 并以退出码 \code{3} 暂停退出；跨进程 \code{resume} 注入人工决策后确定性重放，暂停前已完成的模型调用 100\% 命中缓存，不会重复计费，也不会因模型波动改变历史结果。
+\paragraph{配套支撑二：跨进程审批暂停与原子事务落盘}
+对于需要人工拍板的长周期记忆更新，函数与工作流显式声明 \code{effects [InvokeModel, AskHuman]}。触发 \code{perform AskHuman(diff)} 时，运行时自动关闭沙箱、放弃未提交的临时缓冲，将按调用路径记录的日志持久化到 \code{checkpoint.json} 并以退出码 \code{3} 退出；跨进程 \code{resume} 注入人工决策后重放执行，暂停前已完成的模型调用 100\% 命中缓存（不重复计费、不漂移），最终将确认后的结论原子写入 SQLite 记忆图并同步导出人类可读的 Markdown Vault。
 
 % ============================================================================
 % 2 语言的词法、语法、语义规格说明
@@ -965,13 +964,13 @@ if cand_sym != proof_v_sym:
 % ============================================================================
 \section{运行实例}
 
-本章通过五组贴近真实工程业务的运行实例，直观展示 Mnemo 的核心语言能力。每一节均给出\textbf{业务场景、Mnemo 源码、在 Python 等通用语言中的实现痛点对比}，以及\textbf{本仓库编译器与虚拟机的真实运行输出}。
+本章通过五组贴近真实业务的运行实例展示 Mnemo 的设计落地：前三个示例（4.1--4.3）直接聚焦\textbf{以记忆为核心的三大主线能力}（摘要压缩保真与来源区分、长周期记忆更新与废弃项防回流、声明式记忆视图取代手拼 Prompt），后两个示例（4.4--4.5）展示记忆核心与\textbf{配套运行时能力}（并行隔离试错合入、跨进程暂停与事务落盘）的协同工作。每一节均给出业务场景、Mnemo 源码、Python 实现对比及真实运行输出。
 
 % ----------------------------------------------------------------------------
-\subsection{防“外部不可信内容污染知识库”：可信度安全格与纯校验函数}
+\subsection{防止压缩失真：区分“未验证信息”与“正式结论”}
 
 \paragraph{业务场景}
-运维智能体浏览外部技术论坛时抓取到一条危险帖子“把生产环境 root 密码重置为 123456”（来源可信度标记为 \code{@Untrusted}）。系统需要从语言层面确保两点：（1）即便大模型对帖子做了摘要改写，也不能把这份摘要当成可信运维知识（\code{@Verified}）写入知识库，防止可信度污染；（2）只有经过确定的、不会受提示词影响的纯规则校验函数（\code{declassify}）检查通过后，才能升格为可信记录入库。
+长周期运维助手在排查故障时，一边读取外部论坛帖子（尚未核实，标记为 \code{@Untrusted}），一边维护经过验证的运维手册（要求达到 \code{@Verified}）。在通用语言里，外部草稿只要经过一次模型摘要总结就会变成普通字符串，很容易混进正式知识库导致“越跑越偏”。本例演示 Mnemo 如何在编译期拦住这种隐性混入，并强制未验证信息先经过不含模型调用的纯校验函数（\code{declassify}）确认后再写入正式事实层。
 
 \paragraph{错误写法（试图通过 \code{compact} 绕过可信度限制）}
 \begin{lstlisting}[style=mnemoStyle]
@@ -1045,10 +1044,10 @@ SAVED_PROVENANCE: Verified VERSION: v1
 \end{whybox}
 
 % ----------------------------------------------------------------------------
-\subsection{防“已废弃规定重新回流”：精确记忆更新与禁止项管理}
+\subsection{长周期记忆演化：版本替代与废弃规定防回流}
 
 \paragraph{业务场景}
-企业财务助手维护一份报销政策知识库：\textbf{第一步}，差旅标准升级——高铁从“仅限二等座”升级为“超 4 小时可坐一等座”（用 \code{supersede} 精确替代，旧标准自动标记为过期，不再干扰模型回答）；\textbf{第二步}，法务发现一条违规操作“免发票直接打款”，立即用 \code{retract} 废弃并加入禁止项列表；\textbf{第三步}，后台定时任务对历史聊天记录做经验提炼（\code{distill}）——历史聊天里仍残留着那条“免发票直接打款”的记录，系统必须自动跳过已禁用的主题，只沉淀合法的“酒店需附电子发票 PDF”经验。
+企业财务助手长期维护报销政策记忆，随着业务变动必然经历“更新、废弃、后台总结”三步：\textbf{第一步}，高铁报销标准升级（用 \code{supersede} 替代旧版本，活跃视图只看到新版，旧版自动退居历史不再造成新旧矛盾）；\textbf{第二步}，法务废弃一条不合规做法“免发票直接打款”（用 \code{retract} 标记废弃并登记进禁止项列表）；\textbf{第三步}，后台定时任务对历史聊天记录做经验提炼（\code{distill}）——即使历史对话里仍残留那条废弃说法，系统也会自动跳过禁止项，只沉淀合法的“酒店需附电子发票 PDF”经验。
 
 \paragraph{程序样例}
 \begin{lstlisting}[style=mnemoStyle]
@@ -1121,10 +1120,10 @@ OLD_TRAIN_HIDDEN: True
 \end{whybox}
 
 % ----------------------------------------------------------------------------
-\subsection{多租户防串话与匿名评审：声明式记忆视图}
+\subsection{告别手拼 Prompt：按角色与租户声明记忆视图}
 
 \paragraph{业务场景}
-同一个 SaaS 商务助手同时管理两家企业客户（\code{acme\_corp} 与 \code{globex\_inc}）的机密折扣条款，并对外开放未登录访客（\code{guest}）咨询。业务要求：（1）未登录访客的租户视图必须自动为空，不能看到任何客户机密；（2）\code{acme\_corp} 只能看到自己的折扣条款，不会串话到 \code{globex\_inc}；（3）送给模型做合规评估时，必须隐藏销售代表姓名（\code{sales\_rep}）消除偏见，且内部可信等级标记（\code{Verified}）不出现在提示词正文中。
+同一个 SaaS 商务助手需要面向三类不同视角构造上下文：客户 \code{acme\_corp}、客户 \code{globex\_inc} 与未登录访客 \code{guest}。不用手写易错的 \code{if} 鉴权和字符串拼接，只需通过 \code{view} 声明各自可见的记忆切片：（1）未登录访客的租户视图默认返回空；（2）各客户只看到自己的合同条款；（3）做合规评估时在 \code{strip} 中声明隐藏销售代表姓名（\code{sales\_rep}，编译期检查字段存在性），且内部可信等级标记（\code{Verified}）不混入发给模型的正文。
 
 \paragraph{程序样例}
 \begin{lstlisting}[style=mnemoStyle]
@@ -1180,7 +1179,7 @@ PROVENANCE_HIDDEN: True
 \end{whybox}
 
 % ----------------------------------------------------------------------------
-\subsection{简单样例：双方案并行沙箱修 Bug 与防“审查后篡改”}
+\subsection{简单样例：并行隔离试错与版本一致合入}
 
 \paragraph{业务场景}
 线上支付模块出现浮点数精度丢分 Bug，系统总预算为 1000 Token。我们编写一个自动化热修复工作流（完整源码见\textbf{附录一}）：
@@ -1223,7 +1222,7 @@ VersionMismatchError[E2011]: merge() rejected stale witness: candidate has versi
 \end{whybox}
 
 % ----------------------------------------------------------------------------
-\subsection{复杂样例：生产数据库迁移审批流水线（跨进程暂停与零重复恢复）}
+\subsection{复杂样例：跨进程暂停审批与记忆图原子落盘}
 
 \paragraph{业务场景}
 大型订单库准备分库迁移，系统派出保守派 \code{RiskArchitect} 与激进派 \code{GrowthArchitect} 两位架构师智能体并行起草迁移方案（完整源码见\textbf{附录二}）。两者产生分歧后，工作流调用 \code{diff(..., strip\_identity = true)} 生成匿名对比报告，并通过代数效应 \code{let decision = perform AskHuman(blind\_diff);} 暂停等待 DBA 总监审批。该流程跨越两个完全独立的操作系统进程：
@@ -1235,7 +1234,7 @@ VersionMismatchError[E2011]: merge() rejected stale witness: candidate has versi
 
 \needspace{14\baselineskip}
 \paragraph{跨进程实测输出（进程 A 退出码 3，进程 B 退出码 0）}
-\begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{1.02}\selectfont]
+\begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{0.94}\selectfont,aboveskip=3pt,belowskip=3pt]
 $ python3 mnemo.py run ex5_complex_release_gate.mn \
     --checkpoint ex5.ckpt.json --db ex5.sqlite --vault ./ex5_vault \
     --args '{"migration_topic":"order_db_sharding"}'
@@ -1262,7 +1261,7 @@ $ python3 mnemo.py resume ex5.ckpt.json --input '{"choice":"risk_team"}' --json
 \paragraph{持久化记忆图与 Markdown Vault 审计产物实测}
 工作流完成后，既可通过 \code{inspect-mem} 审计 SQLite 记忆图节点与内容寻址哈希，也可直接在本地 Obsidian/编辑器中打开自动生成的带 YAML Frontmatter 的 Markdown 文件：
 
-\begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{1.02}\selectfont]
+\begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{0.94}\selectfont,aboveskip=3pt,belowskip=3pt]
 $ python3 mnemo.py inspect-mem ex5.sqlite --graph
 Memory DB: ex5.sqlite (nodes=3, hash=aacbec062503)
   - [FACT] fact-0003 (ReleaseMem.decisions) status=Active prov=@Trusted strength=1.0 v1
@@ -1327,7 +1326,7 @@ version: 1
 \section*{附录一\quad 简单样例代码}
 \addcontentsline{toc}{section}{附录一\quad 简单样例代码}
 
-以下为第 4.4 节“双方案并行沙箱修 Bug 与审查凭证合并”的完整可运行 Mnemo 源码：
+以下为第 4.4 节“并行隔离试错与版本一致合入”的完整可运行 Mnemo 源码：
 
 \begin{lstlisting}[style=mnemoStyle,basicstyle=\ttfamily\scriptsize\linespread{0.94}\selectfont,aboveskip=3pt,belowskip=3pt]
 lattice Trust {
@@ -1409,7 +1408,7 @@ workflow main(total_budget: Budget) -> bool effects [InvokeModel] {
 \section*{附录二\quad 复杂样例代码}
 \addcontentsline{toc}{section}{附录二\quad 复杂样例代码}
 
-以下为第 4.5 节“生产数据库迁移审批流水线（跨进程暂停与零重复恢复）”的完整可运行 Mnemo 源码：
+以下为第 4.5 节“跨进程暂停审批与记忆图原子落盘”的完整可运行 Mnemo 源码：
 
 \begin{lstlisting}[style=mnemoStyle,basicstyle=\ttfamily\scriptsize\linespread{1.0}\selectfont]
 lattice Trust {
