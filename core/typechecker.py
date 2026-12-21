@@ -1379,6 +1379,8 @@ class TypeChecker:
             return self._check_builtin_distill(expr.args, expr.span)
         if name == "decay":
             return self._check_builtin_decay(expr.args, expr.span)
+        if name == "expand":
+            return self._check_builtin_expand(expr.args, expr.span)
         if name == "abort":
             for a in expr.args:
                 self._check_expr(a.value)
@@ -1446,6 +1448,9 @@ class TypeChecker:
             for a, av in zip(args, arg_vals):
                 self._consume_if_affine(a.value, av, context=f"agent call '{agent.name}.{method}'")
                 # Verify agent read permissions for any View or Layer passed
+                # Note: `lessons = ...` in `.extract(...)` is a write-only target (verified below)
+                if method == "extract" and a.name == "lessons":
+                    continue
                 if av.read_layers:
                     unauthorized = [lp for lp in av.read_layers if not self._agent_can_read(agent, lp)]
                     if unauthorized:
@@ -1466,6 +1471,75 @@ class TypeChecker:
                             actual=", ".join(unauthorized),
                             fix_hint=f"add {', '.join(unauthorized)} to agent '{agent.name}' reads [...] or remove it from the view",
                         )
+
+            if method == "extract":
+                # Schema-enforced extraction & versioned write into fact (and optional lesson) layers
+                pos_a, kw_a = self._split_args(args)
+                if not pos_a and "text" not in kw_a:
+                    raise TypeCheckError(
+                        f"{agent.name}.extract requires a source text/transcript argument",
+                        span=span,
+                        source=self.source,
+                    )
+                facts_arg = kw_a.get("facts") or (pos_a[1] if len(pos_a) > 1 else None)
+                if facts_arg is None:
+                    raise TypeCheckError(
+                        f"{agent.name}.extract requires a target fact layer (e.g. facts = Mem.facts)",
+                        span=span,
+                        source=self.source,
+                    )
+                facts_idx = args.index(facts_arg)
+                facts_v = arg_vals[facts_idx]
+                if facts_v.layer_path is None:
+                    raise MemoryAccessError(
+                        f"{agent.name}.extract 'facts' target must be a fact memory layer",
+                        span=facts_arg.span,
+                        source=self.source,
+                    )
+                fm_name, fl_name = facts_v.layer_path.split(".")
+                f_layer = self.memories[fm_name].layers[fl_name]
+                if f_layer.kind != "fact":
+                    raise MemoryAccessError(
+                        f"{agent.name}.extract 'facts' target must be a fact layer, not '{f_layer.kind}' layer '{f_layer.full_path}'",
+                        span=facts_arg.span,
+                        source=self.source,
+                    )
+                if not self._agent_can_write(agent, f_layer.full_path):
+                    raise MemoryAccessError(
+                        f"agent '{agent.name}' lacks write permission for fact layer '{f_layer.full_path}'",
+                        span=facts_arg.span,
+                        source=self.source,
+                        expected=f"writes including {f_layer.full_path}",
+                        actual=f"writes [{', '.join(sorted(agent.writes))}]",
+                        fix_hint=f"add {f_layer.full_path} to agent '{agent.name}' writes [...]",
+                    )
+                if "lessons" in kw_a:
+                    l_arg = kw_a["lessons"]
+                    l_v = arg_vals[args.index(l_arg)]
+                    if l_v.layer_path is None:
+                        raise MemoryAccessError(
+                            f"{agent.name}.extract 'lessons' target must be a lesson memory layer",
+                            span=l_arg.span,
+                            source=self.source,
+                        )
+                    lm_name, ll_name = l_v.layer_path.split(".")
+                    l_layer = self.memories[lm_name].layers[ll_name]
+                    if l_layer.kind != "lesson":
+                        raise MemoryAccessError(
+                            f"{agent.name}.extract 'lessons' target must be a lesson layer, not '{l_layer.kind}' layer '{l_layer.full_path}'",
+                            span=l_arg.span,
+                            source=self.source,
+                        )
+                    if not self._agent_can_write(agent, l_layer.full_path):
+                        raise MemoryAccessError(
+                            f"agent '{agent.name}' lacks write permission for lesson layer '{l_layer.full_path}'",
+                            span=l_arg.span,
+                            source=self.source,
+                            expected=f"writes including {l_layer.full_path}",
+                            actual=f"writes [{', '.join(sorted(agent.writes))}]",
+                            fix_hint=f"add {l_layer.full_path} to agent '{agent.name}' writes [...]",
+                        )
+                return TypedVal(T_INT, self.lattice.bottom)
 
             if method == "verify":
                 # Reviewer.verify(cand: Snapshot<v>, ctx_or_rules) -> Witness<v, r>
@@ -1561,9 +1635,9 @@ class TypeChecker:
                 )
 
             if method == "query":
-                if layer.kind != "lesson":
+                if layer.kind not in ("lesson", "fact"):
                     raise MemorySchemaError(
-                        f"'.query(...)' is only valid on lesson layers, not '{layer.kind}' layer '{layer.full_path}'",
+                        f"'.query(...)' is only valid on fact or lesson layers, not '{layer.kind}' layer '{layer.full_path}'",
                         span=span,
                         source=self.source,
                     )
@@ -1591,7 +1665,12 @@ class TypeChecker:
                     av = self._check_expr(a.value)
                     prov = self.lattice.join(prov, av.prov, span=a.span, source=self.source)
                 self.episode_provenance[layer.full_path] = prov
-                return TypedVal(T_VOID, prov)
+                return TypedVal(
+                    T_REF("Episode"),
+                    prov,
+                    layer_path=layer.full_path,
+                    read_layers=frozenset({layer.full_path}),
+                )
 
             raise TypeCheckError(
                 f"unknown method '{method}' on memory layer '{layer.full_path}'",
@@ -1608,6 +1687,12 @@ class TypeChecker:
             return True
         mem_name = layer_path.split(".")[0]
         return mem_name in agent.reads
+
+    def _agent_can_write(self, agent: AgentInfo, layer_path: str) -> bool:
+        if layer_path in agent.writes:
+            return True
+        mem_name = layer_path.split(".")[0]
+        return mem_name in agent.writes
 
     def _check_tool_call(
         self,
@@ -1965,12 +2050,34 @@ class TypeChecker:
             self._check_expr(extra.value)
         return TypedVal(T_INT, self.lattice.bottom)
 
+    def _check_builtin_expand(self, args: list[Arg], span: Span) -> TypedVal:
+        """Static check for expand(fact_or_layer[, query, top_k = k]) two-tier source drill-down."""
+        if not args:
+            raise TypeCheckError("expand() expects a fact layer, fact list, or fact ref", span=span, source=self.source)
+        target_v = self._check_expr(args[0].value)
+        read_layers: set[str] = set(target_v.read_layers)
+        prov = target_v.prov
+        if target_v.layer_path is not None:
+            read_layers.add(target_v.layer_path)
+            mname = target_v.layer_path.split(".")[0]
+            if mname in self.memories:
+                for linfo in self.memories[mname].layers.values():
+                    if linfo.kind == "episode":
+                        ep_prov = self.episode_provenance.get(linfo.full_path, self.lattice.bottom)
+                        prov = self.lattice.join(prov, ep_prov, span=span, source=self.source)
+        for extra in args[1:]:
+            av = self._check_expr(extra.value)
+            if extra.name == "top_k" and av.ty != T_INT:
+                raise TypeCheckError(f"expand() top_k must be int, found {av.ty}", span=extra.span, source=self.source)
+            prov = self.lattice.join(prov, av.prov, span=extra.span, source=self.source)
+        return TypedVal(T_LIST(MnType("Evidence")), prov, read_layers=frozenset(read_layers))
+
     # ------------------------------------------------------------------
     # Memory view, compact, perform, sandbox, parallel, algebra exprs
     # ------------------------------------------------------------------
 
     def _check_view_expr(self, expr: ViewExpr) -> TypedVal:
-        valid_clauses = {"must", "recall", "facts", "tenant", "strip", "budget"}
+        valid_clauses = {"must", "recall", "facts", "evidence", "tenant", "strip", "budget"}
         read_layers: set[str] = set()
         pinned_ver: str | None = None
         seen_fact_schemas: set[str] = set()
@@ -2193,6 +2300,8 @@ class TypeChecker:
         layer_v = self._check_expr(expr.args[0].value)
         self._check_expr(expr.args[1].value)
         item_v = self._check_expr(expr.args[2].value)
+        for extra in expr.args[3:]:
+            self._check_expr(extra.value)
         if layer_v.layer_path is None:
             raise MemoryAccessError("supersede() first argument must be a memory layer", span=expr.args[0].span, source=self.source)
         mname, lname = layer_v.layer_path.split(".")

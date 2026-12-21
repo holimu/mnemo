@@ -90,6 +90,8 @@ class DeterministicOfflineProvider(BaseModelProvider):
                 "checked_hash": snap_hash,
                 "notes": f"{agent_name} verified snapshot {snap_hash} under pinned rules",
             }
+        elif method == "extract":
+            resp = self._offline_extract(prompt, context)
         elif method in ("propose", "draft"):
             goal = context.get("goal") or "task"
             resp = f"{agent_name}::proposal({goal})"
@@ -111,6 +113,64 @@ class DeterministicOfflineProvider(BaseModelProvider):
             )
         )
         return resp
+
+    @staticmethod
+    def _offline_extract(prompt: str, context: dict[str, Any]) -> dict[str, Any]:
+        """Deterministic offline structured memory extractor for tests and offline examples."""
+        fact_fields: list[str] = list(context.get("fact_fields") or ["topic", "detail"])
+        fact_keys: list[str] = list(context.get("fact_keys") or [fact_fields[0]])
+        lesson_fields: list[str] = list(context.get("lesson_fields") or [])
+        sdate = str(context.get("session_date") or "")
+        active_facts: list[dict[str, Any]] = list(context.get("active_facts") or [])
+        active_by_key = {
+            str(f.get(fact_keys[0], "")).strip().lower(): str(f.get("node_id", ""))
+            for f in active_facts
+        }
+
+        key_f = fact_keys[0]
+        val_f = next((f for f in fact_fields if f not in (key_f, "session_date")), fact_fields[-1])
+        ops: dict[str, Any] = {"assert": [], "supersede": [], "retract": [], "lesson": [], "_parse_ok": True}
+
+        for raw_line in prompt.splitlines():
+            line = raw_line.strip()
+            if not line or ":" not in line:
+                continue
+            head, rest = line.split(":", 1)
+            head_s = head.strip()
+            rest_s = rest.strip()
+            upper = head_s.upper()
+
+            if upper.startswith("UPDATE "):
+                k = head_s[7:].strip()
+                item = {key_f: k, val_f: rest_s}
+                if "session_date" in fact_fields and sdate:
+                    item["session_date"] = sdate
+                old_id = active_by_key.get(k.lower(), "")
+                if old_id:
+                    item["old_node_id"] = old_id
+                    ops["supersede"].append(item)
+                else:
+                    ops["assert"].append(item)
+            elif upper.startswith("RETRACT "):
+                k = head_s[8:].strip()
+                nid = active_by_key.get(k.lower(), "")
+                if nid:
+                    ops["retract"].append({"node_id": nid, "reason": rest_s or "retracted"})
+            elif upper.startswith("LESSON ") and lesson_fields:
+                k = head_s[7:].strip()
+                lk = lesson_fields[0]
+                lv = next((f for f in lesson_fields if f not in (lk, "session_date")), lesson_fields[-1])
+                l_item = {lk: k, lv: rest_s}
+                if "session_date" in lesson_fields and sdate:
+                    l_item["session_date"] = sdate
+                ops["lesson"].append(l_item)
+            elif upper.startswith("FACT "):
+                k = head_s[5:].strip()
+                item = {key_f: k, val_f: rest_s}
+                if "session_date" in fact_fields and sdate:
+                    item["session_date"] = sdate
+                ops["assert"].append(item)
+        return ops
 
 
 # Transport callable signature: (url, method, headers, body_dict_or_None, timeout) -> parsed_json_dict
@@ -269,6 +329,57 @@ class OpenAICompatibleProvider(BaseModelProvider):
         prompt: str,
         context: dict[str, Any],
     ) -> list[dict[str, str]]:
+        if method == "extract":
+            fact_fields: list[str] = list(context.get("fact_fields") or ["topic", "detail"])
+            fact_keys: list[str] = list(context.get("fact_keys") or [fact_fields[0]])
+            lesson_fields: list[str] = list(context.get("lesson_fields") or [])
+            sdate = str(context.get("session_date") or "")
+            active_facts: list[dict[str, Any]] = list(context.get("active_facts") or [])
+            compact_retry = bool(context.get("compact_retry"))
+
+            fact_tmpl = {f: "..." for f in fact_fields}
+            sup_tmpl = {"old_node_id": "fact_...", **fact_tmpl}
+            schema_spec: dict[str, Any] = {
+                "supersede": [sup_tmpl],
+                "assert": [fact_tmpl],
+                "retract": [{"node_id": "fact_...", "reason": "why cancelled or invalidated"}],
+            }
+            if lesson_fields:
+                schema_spec["lesson"] = [{f: "..." for f in lesson_fields}]
+
+            existing_lines = [
+                f"- {f.get('node_id')} | " + " | ".join(f"{k}={f.get(k)!r}" for k in fact_fields if k in f)
+                for f in active_facts
+            ]
+            existing_block = "\n".join(existing_lines) if existing_lines else "(none)"
+
+            system_msg = (
+                f"You are Mnemo structured memory curator '{agent_name}'. "
+                "Given existing Active facts and a new dialogue/text, output ONLY a valid JSON object matching this exact schema:\n"
+                f"{json.dumps(schema_spec, ensure_ascii=False, indent=2)}\n"
+                "Rules:\n"
+                f"1. Key field(s) for deduplication/updates: {fact_keys}. Use short snake_case keys.\n"
+                "2. If the new text updates, changes, replaces, improves, or corrects an existing Active fact, "
+                "you MUST put it in `supersede` referencing its exact `old_node_id` so the previous version is archived.\n"
+                "3. Preserve exact quantities, dates, times, names, locations, and status distinctions (e.g. ordered vs arrived).\n"
+                "4. Keep each entry crisp (1-2 sentences max). Omit generic filler chatter. Output valid JSON only."
+            )
+            date_header = f" (Date: {sdate})" if sdate else ""
+            retry_note = (
+                "\n\nIMPORTANT: Keep the JSON compact (at most 8 concise operations) and ensure valid closing braces."
+                if compact_retry
+                else ""
+            )
+            user_msg = (
+                f"Existing Active Facts:\n{existing_block}\n\n"
+                f"New Input{date_header}:\n{prompt}\n\n"
+                f"Output JSON memory operations:{retry_note}"
+            )
+            return [
+                {"role": "system", "content": system_msg},
+                {"role": "user", "content": user_msg},
+            ]
+
         if method == "verify":
             snap_hash = str(context.get("state_hash", ""))[:12]
             state_ver = str(context.get("state_version", ""))
@@ -357,6 +468,30 @@ class OpenAICompatibleProvider(BaseModelProvider):
             "raw_response": text,
         }
 
+    @staticmethod
+    def _parse_extract_ops(text: str) -> dict[str, Any]:
+        cleaned = text.strip()
+        if cleaned.startswith("```"):
+            cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+            cleaned = re.sub(r"\s*```$", "", cleaned)
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start != -1 and end != -1 and end > start:
+            cleaned = cleaned[start : end + 1]
+        try:
+            parsed = json.loads(cleaned)
+            if isinstance(parsed, dict):
+                return {
+                    "assert": parsed.get("assert") if isinstance(parsed.get("assert"), list) else [],
+                    "supersede": parsed.get("supersede") if isinstance(parsed.get("supersede"), list) else [],
+                    "retract": parsed.get("retract") if isinstance(parsed.get("retract"), list) else [],
+                    "lesson": parsed.get("lesson") if isinstance(parsed.get("lesson"), list) else [],
+                    "_parse_ok": True,
+                }
+        except json.JSONDecodeError:
+            pass
+        return {"assert": [], "supersede": [], "retract": [], "lesson": [], "_parse_ok": False}
+
     def invoke(
         self,
         *,
@@ -366,27 +501,46 @@ class OpenAICompatibleProvider(BaseModelProvider):
         context: dict[str, Any],
     ) -> Any:
         model_id = self.resolve_model()
-        messages = self._build_messages(
-            agent_name=agent_name,
-            method=method,
-            prompt=prompt,
-            context=context,
-        )
-        req_body: dict[str, Any] = {
-            "model": model_id,
-            "messages": messages,
-            "temperature": self.temperature,
-            "max_tokens": self.max_tokens,
-        }
-        raw_resp = self._transport(self.chat_url, "POST", self._headers(), req_body, self.timeout)
-        text = self._extract_content(raw_resp)
-        usage = raw_resp.get("usage") if isinstance(raw_resp.get("usage"), dict) else {}
+        eff_max_tokens = max(self.max_tokens, 1800) if method == "extract" else self.max_tokens
+        retries_used = 0
+        resp: Any = None
+        usage: dict[str, Any] = {}
 
-        if method == "verify":
-            snap_hash = str(context.get("state_hash", ""))[:12]
-            resp: Any = self._parse_verify_verdict(text, agent_name, snap_hash)
-        else:
-            resp = text
+        max_attempts = 3 if method == "extract" else 1
+        for attempt in range(max_attempts):
+            call_ctx = dict(context)
+            if attempt > 0:
+                call_ctx["compact_retry"] = True
+                retries_used = attempt
+            messages = self._build_messages(
+                agent_name=agent_name,
+                method=method,
+                prompt=prompt,
+                context=call_ctx,
+            )
+            req_body: dict[str, Any] = {
+                "model": model_id,
+                "messages": messages,
+                "temperature": self.temperature,
+                "max_tokens": eff_max_tokens,
+            }
+            raw_resp = self._transport(self.chat_url, "POST", self._headers(), req_body, self.timeout)
+            text = self._extract_content(raw_resp)
+            usage = raw_resp.get("usage") if isinstance(raw_resp.get("usage"), dict) else {}
+
+            if method == "verify":
+                snap_hash = str(context.get("state_hash", ""))[:12]
+                resp = self._parse_verify_verdict(text, agent_name, snap_hash)
+                break
+            if method == "extract":
+                parsed_ops = self._parse_extract_ops(text)
+                parsed_ops["_retries"] = retries_used
+                resp = parsed_ops
+                if parsed_ops.get("_parse_ok"):
+                    break
+            else:
+                resp = text
+                break
 
         summary = {
             k: v
@@ -394,6 +548,8 @@ class OpenAICompatibleProvider(BaseModelProvider):
             if k in ("state_version", "state_hash", "rule_version", "goal", "stripped_fields")
         }
         summary["model"] = model_id
+        if retries_used:
+            summary["extract_retries"] = retries_used
         if "total_tokens" in usage:
             summary["total_tokens"] = usage["total_tokens"]
 

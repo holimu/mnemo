@@ -64,6 +64,7 @@ from core.backends import (
     BaseMemoryBackend,
     InMemoryBackend,
     MarkdownVaultBackend,
+    MemoryEdge,
     MemoryNode,
     SQLiteMemoryBackend,
     canonical_json,
@@ -823,6 +824,8 @@ class MnemoVM:
                 return RuntimeVal(len(v.lessons), self.lattice.bottom)
             if expr.field == "rule_count":
                 return RuntimeVal(len(v.rules), self.lattice.bottom)
+            if expr.field == "evidence_count":
+                return RuntimeVal(len(v.evidence), self.lattice.bottom)
             return RuntimeVal(getattr(v, expr.field, None), self.lattice.bottom)
         if isinstance(v, Snapshot):
             if expr.field == "ok":
@@ -978,6 +981,34 @@ class MnemoVM:
             )
             return RuntimeVal(len(report.archived_node_ids), self.lattice.bottom)
 
+        if name == "expand":
+            pos, kw = self._split_args(expr.args)
+            target_rv = self._eval_expr(pos[0].value)
+            query_text = ""
+            if "query" in kw:
+                query_text = str(self._eval_expr(kw["query"].value).value)
+            elif len(pos) > 1:
+                query_text = str(self._eval_expr(pos[1].value).value)
+            top_k = int(self._eval_expr(kw["top_k"].value).value) if "top_k" in kw else 2
+            max_chars = int(self._eval_expr(kw["max_chars"].value).value) if "max_chars" in kw else 900
+
+            tv = target_rv.value
+            if isinstance(tv, LayerHandle):
+                ev_nodes = self.graph.expand_sources(
+                    tv.full_path, query=query_text, top_k=top_k, max_snippet_chars=max_chars
+                )
+            elif isinstance(tv, (MemoryNode, list)):
+                ev_nodes = self.graph.expand_sources(
+                    tv, query=query_text, top_k=top_k, max_snippet_chars=max_chars
+                )
+            else:
+                ev_nodes = []
+            prov = target_rv.provenance
+            for evn in ev_nodes:
+                prov = self.lattice.join(prov, evn.provenance)
+            self._log("memory_expand", count=len(ev_nodes), top_k=top_k)
+            return RuntimeVal(ev_nodes, prov)
+
         if name == "abort":
             reason = str(self._eval_expr(expr.args[0].value).value) if expr.args else "aborted"
             self._log("sandbox_abort", branch=self._current_branch, reason=reason)
@@ -1105,8 +1136,12 @@ class MnemoVM:
             if method == "query":
                 pos, kw = self._split_args(args)
                 query_text = str(self._eval_expr(pos[0].value).value) if pos else ""
-                top_k = int(self._eval_expr(kw["top_k"].value).value) if "top_k" in kw else 3
-                nodes = self.graph.query_lessons(v.full_path, query_text, top_k=top_k)
+                if v.layer_kind == "fact":
+                    top_k = int(self._eval_expr(kw["top_k"].value).value) if "top_k" in kw else 12
+                    nodes = self.graph.query_facts_ranked(v.full_path, query_text, top_k=top_k)
+                else:
+                    top_k = int(self._eval_expr(kw["top_k"].value).value) if "top_k" in kw else 3
+                    nodes = self.graph.query_lessons(v.full_path, query_text, top_k=top_k)
                 return RuntimeVal(nodes, self.lattice.bottom, meta={"layer": v.full_path})
 
             if method == "append":
@@ -1120,9 +1155,21 @@ class MnemoVM:
                 self._log("episode_append", layer=v.full_path, node_id=node.node_id, provenance=entry.provenance)
                 return RuntimeVal(node, entry.provenance)
 
+        # 4. Chained .query(...) on a filtered active fact list (e.g. Mem.facts.active(...).query(q, top_k=10))
+        if isinstance(v, list) and method == "query":
+            pos, kw = self._split_args(args)
+            query_text = str(self._eval_expr(pos[0].value).value) if pos else ""
+            top_k = int(self._eval_expr(kw["top_k"].value).value) if "top_k" in kw else 12
+            layer_path = str(obj_val.meta.get("layer", ""))
+            nodes = self.graph.query_facts_ranked(layer_path, query_text, top_k=top_k, candidates=v)
+            return RuntimeVal(nodes, obj_val.provenance, meta={"layer": layer_path})
+
         raise MnemoRuntimeError(f"unsupported method '{method}' on {type(v).__name__}", span=span)
 
     def _eval_agent_call(self, agent_name: str, method: str, args: list[Arg], span: Any) -> RuntimeVal:
+        if method == "extract":
+            return self._eval_agent_extract(agent_name, args, span)
+
         arg_vals = [self._eval_expr(a.value) for a in args]
         effect_key = self.effect_paths.next_key(f"InvokeModel:{agent_name}.{method}")
 
@@ -1204,6 +1251,226 @@ class MnemoVM:
         prov = "Empirical" if self.lattice.has_level("Empirical") else self.lattice.top
         return RuntimeVal(resp, prov)
 
+    def _eval_agent_extract(self, agent_name: str, args: list[Arg], span: Any) -> RuntimeVal:
+        """Schema-enforced structured extraction and versioned commit inside MnemoVM."""
+        pos, kw = self._split_args(args)
+        text_arg = kw.get("text") or pos[0]
+        facts_arg = kw.get("facts") or pos[1]
+        lessons_arg = kw.get("lessons")
+        source_arg = kw.get("source")
+        sdate_arg = kw.get("session_date")
+
+        transcript = str(self._eval_expr(text_arg.value).value)
+        facts_lh = self._eval_expr(facts_arg.value).value
+        assert isinstance(facts_lh, LayerHandle)
+        lessons_lh = self._eval_expr(lessons_arg.value).value if lessons_arg is not None else None
+        source_val = self._eval_expr(source_arg.value).value if source_arg is not None else None
+        source_refs = [source_val.node_id] if isinstance(source_val, MemoryNode) else []
+        sdate = str(self._eval_expr(sdate_arg.value).value) if sdate_arg is not None else ""
+
+        f_decl = self._layer_decls[facts_lh.full_path]
+        assert isinstance(f_decl, FactLayerDecl)
+        fact_fields = [f.name for f in f_decl.fields]
+        fact_keys = list(f_decl.key_fields) or ([fact_fields[0]] if fact_fields else ["topic"])
+
+        lesson_fields: list[str] = []
+        lesson_keys: list[str] = []
+        lesson_hl = 7.0
+        if isinstance(lessons_lh, LayerHandle):
+            l_decl = self._layer_decls[lessons_lh.full_path]
+            assert isinstance(l_decl, LessonLayerDecl)
+            lesson_fields = [f.name for f in l_decl.fields]
+            lesson_keys = list(l_decl.key_fields) or ([lesson_fields[0]] if lesson_fields else ["topic"])
+            if l_decl.half_life is not None:
+                lesson_hl = float(self._eval_expr(l_decl.half_life).value)
+
+        active_facts = self.graph.query_facts(facts_lh.full_path)
+        active_summaries: list[dict[str, Any]] = []
+        for n in active_facts:
+            entry = {"node_id": n.node_id}
+            if isinstance(n.payload, dict):
+                entry.update(n.payload)
+            active_summaries.append(entry)
+
+        context = {
+            "fact_fields": fact_fields,
+            "fact_keys": fact_keys,
+            "lesson_fields": lesson_fields,
+            "session_date": sdate,
+            "active_facts": active_summaries,
+        }
+        effect_key = self.effect_paths.next_key(f"InvokeModel:{agent_name}.extract")
+        hit, cached = self.journal.lookup(effect_key)
+        if hit:
+            self.replayed_agent_calls += 1
+            ops = cached
+            self._log("agent_invoke", agent=agent_name, method="extract", effect_key=effect_key, replayed=True)
+        else:
+            self.live_agent_calls += 1
+            ops = self.provider.invoke(agent_name=agent_name, method="extract", prompt=transcript, context=context)
+            self.journal.record(effect_key, "InvokeModel", {"agent": agent_name, "method": "extract"}, ops)
+            self._log("agent_invoke", agent=agent_name, method="extract", effect_key=effect_key, replayed=False)
+
+        if not isinstance(ops, dict):
+            ops = {}
+
+        write_prov = "Verified" if self.lattice.has_level("Verified") else self.lattice.bottom
+        region = self._mem_decls[facts_lh.memory_name].region
+        primary_key = fact_keys[0]
+        active_by_id = {n.node_id: n for n in active_facts}
+        active_by_key = {
+            str(n.payload.get(primary_key, "")).strip().lower(): n
+            for n in active_facts
+            if isinstance(n.payload, dict)
+        }
+
+        def _normalize_payload(raw_item: dict[str, Any], schema_fields: list[str]) -> dict[str, Any]:
+            out: dict[str, Any] = {}
+            for fname in schema_fields:
+                if fname in raw_item and raw_item[fname] is not None:
+                    out[fname] = str(raw_item[fname]).strip() if isinstance(raw_item[fname], str) else raw_item[fname]
+                elif fname == "session_date" and sdate:
+                    out[fname] = sdate
+                else:
+                    out[fname] = ""
+            return out
+
+        def _link_source(node: MemoryNode) -> None:
+            for ref_id in source_refs:
+                self.graph._store_edge(
+                    MemoryEdge(
+                        src_id=node.node_id,
+                        dst_id=ref_id,
+                        kind="derived_from",
+                        metadata={"layer": node.layer},
+                    )
+                )
+
+        counts = {"assert": 0, "supersede": 0, "retract": 0, "lesson": 0}
+
+        for raw in ops.get("supersede") or []:
+            if not isinstance(raw, dict):
+                continue
+            old_id = str(raw.get("old_node_id", "")).strip()
+            payload = _normalize_payload(raw, fact_fields)
+            key_val = str(payload.get(primary_key, "")).strip()
+            # Ensure non-empty payload beyond key/date
+            if not any(str(v).strip() for k, v in payload.items() if k != "session_date"):
+                continue
+            target = active_by_id.get(old_id) or (active_by_key.get(key_val.lower()) if key_val else None)
+            if target is not None and not key_val and isinstance(target.payload, dict):
+                payload[primary_key] = str(target.payload.get(primary_key, ""))
+            item_rv = RuntimeVal(payload, write_prov)
+            self._run_on_write_guard(facts_lh.full_path, item_rv)
+            if target is not None and target.status == "Active":
+                node = self.graph.supersede_node(
+                    layer=facts_lh.full_path,
+                    old_node_id=target.node_id,
+                    new_payload=payload,
+                    provenance=write_prov,
+                    key_fields=fact_keys,
+                    author=agent_name,
+                    source_refs=source_refs,
+                )
+                active_by_id[node.node_id] = node
+                if payload.get(primary_key):
+                    active_by_key[str(payload[primary_key]).lower()] = node
+                counts["supersede"] += 1
+            else:
+                fp = self.graph.compute_key_fingerprint(payload, fact_keys)
+                if self.graph.is_tombstoned(fp, layer=facts_lh.full_path):
+                    continue
+                node = self.graph.assert_node(
+                    layer=facts_lh.full_path,
+                    layer_kind="fact",
+                    payload=payload,
+                    provenance=write_prov,
+                    region=region,
+                    key_fields=fact_keys,
+                    author=agent_name,
+                    source_refs=source_refs,
+                )
+                _link_source(node)
+                active_by_id[node.node_id] = node
+                if payload.get(primary_key):
+                    active_by_key[str(payload[primary_key]).lower()] = node
+                counts["assert"] += 1
+
+        for raw in ops.get("retract") or []:
+            if not isinstance(raw, dict):
+                continue
+            nid = str(raw.get("node_id", "")).strip()
+            reason = str(raw.get("reason", "retracted")).strip()
+            target = active_by_id.get(nid)
+            if target is not None and target.status == "Active":
+                self.graph.retract_node(layer=facts_lh.full_path, node_id=target.node_id, reason=reason)
+                counts["retract"] += 1
+
+        for raw in ops.get("assert") or []:
+            if not isinstance(raw, dict):
+                continue
+            payload = _normalize_payload(raw, fact_fields)
+            key_val = str(payload.get(primary_key, "")).strip()
+            if not key_val:
+                continue
+            fp = self.graph.compute_key_fingerprint(payload, fact_keys)
+            if self.graph.is_tombstoned(fp, layer=facts_lh.full_path):
+                continue
+            item_rv = RuntimeVal(payload, write_prov)
+            self._run_on_write_guard(facts_lh.full_path, item_rv)
+            node = self.graph.assert_node(
+                layer=facts_lh.full_path,
+                layer_kind="fact",
+                payload=payload,
+                provenance=write_prov,
+                region=region,
+                key_fields=fact_keys,
+                author=agent_name,
+                source_refs=source_refs,
+            )
+            _link_source(node)
+            active_by_id[node.node_id] = node
+            active_by_key[key_val.lower()] = node
+            counts["assert"] += 1
+
+        if isinstance(lessons_lh, LayerHandle) and lesson_fields:
+            l_key = lesson_keys[0]
+            l_region = self._mem_decls[lessons_lh.memory_name].region
+            for raw in ops.get("lesson") or []:
+                if not isinstance(raw, dict):
+                    continue
+                payload = _normalize_payload(raw, lesson_fields)
+                if not str(payload.get(l_key, "")).strip():
+                    continue
+                fp = self.graph.compute_key_fingerprint(payload, lesson_keys)
+                if self.graph.is_tombstoned(fp):
+                    continue
+                node = self.graph.assert_node(
+                    layer=lessons_lh.full_path,
+                    layer_kind="lesson",
+                    payload=payload,
+                    provenance=write_prov,
+                    region=l_region,
+                    key_fields=lesson_keys,
+                    author=agent_name,
+                    half_life=lesson_hl,
+                    source_refs=source_refs,
+                )
+                _link_source(node)
+                counts["lesson"] += 1
+
+        total_applied = sum(counts.values())
+        self._log(
+            "memory_extract",
+            agent=agent_name,
+            facts_layer=facts_lh.full_path,
+            applied=total_applied,
+            parse_ok=bool(ops.get("_parse_ok", True)),
+            retries=int(ops.get("_retries", 0) or 0),
+            **counts,
+        )
+        return RuntimeVal(total_applied, self.lattice.bottom)
+
     # ------------------------------------------------------------------
     # Memory View, Compact, Perform, Algebra, Parallel
     # ------------------------------------------------------------------
@@ -1212,6 +1479,7 @@ class MnemoVM:
         must_rules: list[MemoryNode] = []
         facts: list[MemoryNode] = []
         lessons: list[MemoryNode] = []
+        evidence: list[MemoryNode] = []
         tenant_principal: Principal | None = None
         strip_fields: list[str] = []
         budget_tokens = 2048
@@ -1233,6 +1501,11 @@ class MnemoVM:
             elif clause.name == "recall":
                 if isinstance(val, list):
                     lessons.extend(val)
+            elif clause.name == "evidence":
+                if isinstance(val, list):
+                    evidence.extend(val)
+                elif isinstance(val, MemoryNode):
+                    evidence.append(val)
             elif clause.name == "tenant":
                 if isinstance(val, Principal):
                     tenant_principal = val
@@ -1246,6 +1519,7 @@ class MnemoVM:
             must_rules=must_rules,
             facts=facts,
             lessons=lessons,
+            evidence=evidence,
             tenant_principal=tenant_principal,
             strip_fields=strip_fields,
             budget_tokens=budget_tokens,
@@ -1255,9 +1529,11 @@ class MnemoVM:
             rules=len(rendered.rules),
             facts=len(rendered.facts),
             lessons=len(rendered.lessons),
+            evidence=len(rendered.evidence),
             tenant_items=len(rendered.tenant_items),
             stripped=strip_fields,
             tokens=rendered.token_estimate,
+            truncated=rendered.truncated_count,
         )
         return RuntimeVal(rendered, self.lattice.bottom, meta={"pinned_version": pinned_ver})
 
@@ -1354,6 +1630,12 @@ class MnemoVM:
                 tenant_id = t_val
                 region = "tenant"
 
+        source_refs: list[str] = []
+        if "source" in kw:
+            src_v = self._eval_expr(kw["source"].value).value
+            if isinstance(src_v, MemoryNode):
+                source_refs = [src_v.node_id]
+
         author = (
             str(item_rv.value.get("author", "system"))
             if isinstance(item_rv.value, dict)
@@ -1369,15 +1651,27 @@ class MnemoVM:
             key_fields=key_fields,
             author=author,
             half_life=half_life,
+            source_refs=source_refs,
         )
+        for ref_id in source_refs:
+            self.graph._store_edge(
+                MemoryEdge(src_id=node.node_id, dst_id=ref_id, kind="derived_from", metadata={"layer": lh.full_path})
+            )
         self._log("memory_assert", layer=lh.full_path, node_id=node.node_id, provenance=node.provenance, tenant_id=tenant_id)
         return RuntimeVal(node, node.provenance, meta={"ref": node.node_id, "version": f"v{node.version}"})
 
     def _eval_supersede_expr(self, expr: SupersedeExpr) -> RuntimeVal:
-        lh = self._eval_expr(expr.args[0].value).value
-        old_ref = self._eval_expr(expr.args[1].value).value
-        new_rv = self._eval_expr(expr.args[2].value)
+        pos, kw = self._split_args(expr.args)
+        lh = self._eval_expr(pos[0].value).value
+        old_ref = self._eval_expr(pos[1].value).value
+        new_rv = self._eval_expr(pos[2].value)
         assert isinstance(lh, LayerHandle)
+
+        source_refs: list[str] = []
+        if "source" in kw:
+            src_v = self._eval_expr(kw["source"].value).value
+            if isinstance(src_v, MemoryNode):
+                source_refs = [src_v.node_id]
 
         self._run_on_write_guard(lh.full_path, new_rv)
         old_id = old_ref.node_id if isinstance(old_ref, MemoryNode) else str(old_ref)
@@ -1391,6 +1685,7 @@ class MnemoVM:
             provenance=new_rv.provenance,
             key_fields=key_fields,
             author=author,
+            source_refs=source_refs,
         )
         self._log("memory_supersede", layer=lh.full_path, old_id=old_id, new_id=node.node_id)
         return RuntimeVal(node, node.provenance, meta={"ref": node.node_id, "version": f"v{node.version}"})

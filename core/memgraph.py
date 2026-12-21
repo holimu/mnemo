@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
+import math
 import re
 from typing import Any, Callable
 
@@ -35,6 +37,27 @@ class Principal:
         return cls(tenant_id=tenant_id, authenticated=True, name=name or tenant_id)
 
 
+_SEARCH_STOPWORDS = frozenset(
+    {
+        "a", "an", "the", "is", "are", "was", "were", "be", "been", "being",
+        "have", "has", "had", "do", "does", "did", "will", "would", "could",
+        "should", "may", "might", "can", "to", "of", "in", "for", "on", "with",
+        "at", "by", "from", "as", "into", "about", "that", "this", "these",
+        "those", "it", "its", "i", "me", "my", "mine", "you", "your", "we",
+        "our", "they", "their", "what", "which", "who", "whom", "when", "where",
+        "why", "how", "and", "or", "but", "if", "so", "than", "then", "too",
+        "very", "just", "not", "no", "yes", "any", "all", "some", "many",
+        "much", "more", "most", "tell", "say", "said", "talk", "talked",
+    }
+)
+
+
+def _tokenize_search(text: str) -> list[str]:
+    tokens = re.findall(r"[a-z0-9_]+", text.lower())
+    filtered = [t for t in tokens if t not in _SEARCH_STOPWORDS and len(t) > 1]
+    return filtered or tokens
+
+
 @dataclass
 class RenderedView:
     """Projected model-ready context with out-of-band provenance hidden and ephemeral handles."""
@@ -50,6 +73,7 @@ class RenderedView:
     budget: int
     truncated_count: int = 0
     pinned_rule_hash: str | None = None
+    evidence: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -59,6 +83,7 @@ class RenderedView:
             "facts": list(self.facts),
             "lessons": list(self.lessons),
             "tenant_items": list(self.tenant_items),
+            "evidence": list(self.evidence),
             "stripped_fields": list(self.stripped_fields),
             "token_estimate": self.token_estimate,
             "budget": self.budget,
@@ -234,6 +259,7 @@ class MemoryGraph:
         provenance: str = "Verified",
         key_fields: list[str] | None = None,
         author: str = "system",
+        source_refs: list[str] | None = None,
     ) -> MemoryNode:
         old = self._nodes.get(old_node_id)
         if old is None:
@@ -247,6 +273,10 @@ class MemoryGraph:
 
         key_fp = self.compute_key_fingerprint(new_payload, key_fields)
         new_id = self._next_id(old.layer_kind)
+        refs: list[str] = [old.node_id]
+        for ref in source_refs or []:
+            if ref and ref not in refs:
+                refs.append(ref)
         new_node = MemoryNode(
             node_id=new_id,
             content_hash=self.compute_content_hash(layer, key_fp, new_payload, "Active"),
@@ -262,7 +292,7 @@ class MemoryGraph:
             half_life=old.half_life,
             version=old.version + 1,
             author=author,
-            source_refs=[old.node_id],
+            source_refs=refs,
             created_at=self._next_timestamp(),
         )
         self._store_node(new_node)
@@ -274,6 +304,16 @@ class MemoryGraph:
                 metadata={"layer": layer},
             )
         )
+        for ref in source_refs or []:
+            if ref and ref != old.node_id:
+                self._store_edge(
+                    MemoryEdge(
+                        src_id=new_node.node_id,
+                        dst_id=ref,
+                        kind="derived_from",
+                        metadata={"layer": layer},
+                    )
+                )
         return new_node
 
     def retract_node(
@@ -465,6 +505,222 @@ class MemoryGraph:
             result.append(n)
         return result
 
+    @staticmethod
+    def _bm25_rank(docs: list[list[str]], query_tokens: list[str]) -> list[float]:
+        n_docs = len(docs)
+        if n_docs == 0 or not query_tokens:
+            return [0.0] * n_docs
+        avgdl = sum(len(d) for d in docs) / n_docs if n_docs else 1.0
+        avgdl = max(avgdl, 1.0)
+        df: Counter[str] = Counter()
+        for d in docs:
+            for tok in set(d):
+                df[tok] += 1
+        k1, b = 1.5, 0.75
+        scores: list[float] = []
+        for d in docs:
+            tf = Counter(d)
+            dl = len(d) or 1
+            score = 0.0
+            for qt in query_tokens:
+                if qt not in tf:
+                    continue
+                idf = math.log((n_docs - df[qt] + 0.5) / (df[qt] + 0.5) + 1.0)
+                freq = tf[qt]
+                score += idf * (freq * (k1 + 1.0)) / (freq + k1 * (1.0 - b + b * dl / avgdl))
+            scores.append(score)
+        return scores
+
+    def query_facts_ranked(
+        self,
+        layer: str,
+        query: str,
+        *,
+        top_k: int = 12,
+        tenant_id: str | None = None,
+        candidates: list[MemoryNode] | None = None,
+    ) -> list[MemoryNode]:
+        """Rank Active facts in `layer` (or `candidates`) by BM25 relevance, returning up to `top_k` chronologically."""
+        if top_k <= 0:
+            return []
+        if candidates is not None:
+            pool = [n for n in candidates if isinstance(n, MemoryNode) and n.status == "Active"]
+        else:
+            pool = self.query_facts(layer, tenant_id=tenant_id)
+        if not pool:
+            return []
+        q_tokens = _tokenize_search(query)
+        if not q_tokens or len(pool) <= top_k:
+            return sorted(pool, key=lambda n: n.node_id)[:top_k]
+
+        docs = [_tokenize_search(canonical_json(n.payload)) for n in pool]
+        scores = self._bm25_rank(docs, q_tokens)
+        ranked = sorted(
+            zip(scores, pool),
+            key=lambda item: (-item[0], item[1].node_id),
+        )
+        selected = [item[1] for item in ranked[:top_k]]
+        # Preserve chronological order among the selected top-k facts for temporal clarity
+        selected.sort(key=lambda n: n.node_id)
+        return selected
+
+    @classmethod
+    def _extract_best_excerpt(cls, raw_text: str, query: str, max_chars: int = 900) -> str:
+        text = raw_text.strip()
+        if len(text) <= max_chars:
+            return text
+        # Split into dialogue turns or paragraphs if structured, otherwise overlapping chunks
+        turn_splits = re.split(r"(?=\n\[\d+\]\s+(?:USER|ASSISTANT):)", text)
+        if len(turn_splits) >= 2:
+            segments: list[str] = []
+            # Pair adjacent turns so user question + assistant reply stay together
+            header = turn_splits[0].strip()
+            body = [s.strip() for s in turn_splits[1:] if s.strip()]
+            for i in range(0, len(body), 2):
+                seg = "\n".join(body[i : i + 2])
+                if header.startswith("==="):
+                    seg = f"{header}\n{seg}"
+                segments.append(seg)
+        else:
+            paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+            if len(paras) >= 2:
+                segments = paras
+            else:
+                step = max(200, max_chars // 2)
+                segments = [text[i : i + max_chars] for i in range(0, len(text), step)]
+
+        q_tokens = _tokenize_search(query)
+        if not q_tokens:
+            return segments[0][:max_chars]
+
+        docs = [_tokenize_search(seg) for seg in segments]
+        scores = cls._bm25_rank(docs, q_tokens)
+        best_idx = max(range(len(segments)), key=lambda i: (scores[i], -i))
+        best = segments[best_idx]
+        if len(best) > max_chars:
+            best = best[:max_chars] + " ...[truncated]"
+        return best
+
+    def expand_sources(
+        self,
+        targets: str | MemoryNode | list[MemoryNode],
+        *,
+        query: str = "",
+        top_k: int = 2,
+        max_snippet_chars: int = 900,
+    ) -> list[MemoryNode]:
+        """Follow `source_refs` / `derived_from` edges from facts back to raw source episodes on demand."""
+        if top_k <= 0:
+            return []
+        if isinstance(targets, str):
+            # Layer path: pick the top relevant Active facts first, then drill down to their raw episodes
+            fact_nodes = (
+                self.query_facts_ranked(targets, query, top_k=max(top_k * 2, 4))
+                if query.strip()
+                else self.query_facts(targets)[-max(top_k * 2, 4) :]
+            )
+            # Re-rank candidate facts by relevance and only drill down into strongly matching facts
+            if query.strip() and fact_nodes:
+                q_tokens = _tokenize_search(query)
+                docs = [_tokenize_search(canonical_json(n.payload)) for n in fact_nodes]
+                scores = self._bm25_rank(docs, q_tokens)
+                max_sc = max(scores) if scores else 0.0
+                floor = max(1e-9, 0.25 * max_sc)
+                matched = [
+                    (sc, n) for sc, n in zip(scores, fact_nodes) if sc >= floor
+                ]
+                fact_nodes = [
+                    n for _, n in sorted(matched, key=lambda x: (-x[0], x[1].node_id))
+                ]
+        elif isinstance(targets, MemoryNode):
+            fact_nodes = [targets]
+        else:
+            fact_nodes = [n for n in targets if isinstance(n, MemoryNode) and n.status == "Active"]
+
+        # Map derived_from edges for fast lookup
+        derived_map: dict[str, list[str]] = {}
+        for edge in self._edges:
+            if edge.kind == "derived_from":
+                derived_map.setdefault(edge.src_id, []).append(edge.dst_id)
+
+        evidence_nodes: list[MemoryNode] = []
+        seen_keys: set[tuple[str, str]] = set()
+
+        for fact in fact_nodes:
+            if len(evidence_nodes) >= top_k:
+                break
+            candidate_ids = list(fact.source_refs) + derived_map.get(fact.node_id, [])
+            direct_episodes: list[MemoryNode] = []
+            fallback_episodes: list[MemoryNode] = []
+            for rid in candidate_ids:
+                src = self._nodes.get(rid)
+                if src is None:
+                    continue
+                if src.layer_kind == "episode":
+                    direct_episodes.append(src)
+                elif src.layer_kind == "fact":
+                    # Only used as fallback if the active fact itself has no direct episode source
+                    for prid in list(src.source_refs) + derived_map.get(src.node_id, []):
+                        psrc = self._nodes.get(prid)
+                        if psrc is not None and psrc.layer_kind == "episode":
+                            fallback_episodes.append(psrc)
+            resolved_sources = direct_episodes if direct_episodes else fallback_episodes
+
+            fact_topic = ""
+            fact_hint = ""
+            if isinstance(fact.payload, dict):
+                fact_topic = str(fact.payload.get("topic") or "")
+                fact_hint = f"{fact_topic} {fact.payload.get('detail', '')}"
+            effective_query = f"{query} {fact_hint}".strip()
+
+            for src in resolved_sources:
+                if len(evidence_nodes) >= top_k:
+                    break
+                if isinstance(src.payload, dict):
+                    raw_text = str(src.payload.get("text") or src.payload.get("content") or canonical_json(src.payload))
+                    sdate = str(src.payload.get("session_date") or "")
+                else:
+                    raw_text = str(src.payload)
+                    sdate = ""
+
+                excerpt = self._extract_best_excerpt(raw_text, effective_query, max_chars=max_snippet_chars)
+                dedup_key = (src.node_id, sha256_hex(excerpt)[:16])
+                if dedup_key in seen_keys:
+                    continue
+                seen_keys.add(dedup_key)
+
+                ev_payload: dict[str, Any] = {
+                    "source_id": src.node_id,
+                    "excerpt": excerpt,
+                }
+                if fact_topic:
+                    ev_payload["fact_topic"] = fact_topic
+                if sdate:
+                    ev_payload["session_date"] = sdate
+
+                evidence_nodes.append(
+                    MemoryNode(
+                        node_id=f"ev:{src.node_id}:{len(evidence_nodes)+1}",
+                        content_hash=sha256_hex(canonical_json(ev_payload)),
+                        layer=src.layer,
+                        layer_kind="episode",
+                        region=src.region,
+                        tenant_id=src.tenant_id,
+                        status="Active",
+                        key_fingerprint=src.key_fingerprint,
+                        payload=ev_payload,
+                        provenance=src.provenance,
+                        strength=src.strength,
+                        half_life=src.half_life,
+                        version=src.version,
+                        author=src.author,
+                        source_refs=[src.node_id],
+                        created_at=src.created_at,
+                    )
+                )
+
+        return evidence_nodes
+
     def query_lessons(
         self,
         layer: str,
@@ -514,6 +770,7 @@ class MemoryGraph:
         must_rules: list[MemoryNode] | None = None,
         facts: list[MemoryNode] | None = None,
         lessons: list[MemoryNode] | None = None,
+        evidence: list[MemoryNode] | None = None,
         tenant_principal: Principal | None = None,
         tenant_nodes: list[MemoryNode] | None = None,
         strip_fields: list[str] | None = None,
@@ -622,6 +879,34 @@ class MemoryGraph:
         if tenant_lines:
             sections.append("[TENANT CONTEXT]\n" + "\n".join(tenant_lines))
 
+        # 5. EXPANDED SOURCE EVIDENCE (two-tier raw drill-down, strictly budget-enforced)
+        rendered_evidence: list[dict[str, Any]] = []
+        evidence_lines: list[str] = []
+        seen_ev_hashes: set[str] = set()
+        for ev in evidence or []:
+            if ev.status != "Active" or ev.content_hash in seen_ev_hashes:
+                continue
+            seen_ev_hashes.add(ev.content_hash)
+            cleaned = _clean_payload(ev.payload)
+            handle = f"#E{len(rendered_evidence) + 1}"
+            line = f"[{handle}] {canonical_json(cleaned)}"
+            cost = _estimate_tokens(line)
+            if used_tokens + cost > budget_tokens:
+                rem_tokens = budget_tokens - used_tokens
+                if rem_tokens >= 60:
+                    max_chars = max(120, (rem_tokens - 1) * 4)
+                    line = line[:max_chars] + "...}"
+                    cost = _estimate_tokens(line)
+                else:
+                    truncated += 1
+                    continue
+            handle_map[handle] = ev.node_id
+            rendered_evidence.append({"handle": handle, "payload": cleaned})
+            evidence_lines.append(line)
+            used_tokens += cost
+        if evidence_lines:
+            sections.append("[SOURCE EVIDENCE]\n" + "\n".join(evidence_lines))
+
         rule_hash = sha256_hex(canonical_json([r.content_hash for r in (must_rules or [])])) if must_rules else None
         prompt_text = "\n\n".join(sections)
         return RenderedView(
@@ -631,6 +916,7 @@ class MemoryGraph:
             facts=rendered_facts,
             lessons=rendered_lessons,
             tenant_items=rendered_tenant,
+            evidence=rendered_evidence,
             stripped_fields=list(strip_fields or []),
             token_estimate=used_tokens,
             budget=budget_tokens,
