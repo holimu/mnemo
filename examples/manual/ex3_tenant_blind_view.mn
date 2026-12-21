@@ -1,0 +1,34 @@
+lattice Trust { Trusted < Verified < Empirical < Untrusted; }
+
+memory SaaSMem {
+    rule privacy pinned = ["Never expose one tenant's contract terms to another tenant"];
+    fact contracts: ContractNote key(topic) {
+        topic: string, terms: string, sales_rep: string
+    } on_write(item) { requires item.@provenance <= Verified; }
+}
+
+workflow main() -> int {
+    let acme   = principal(tenant_id = "acme_corp",  authenticated = true);
+    let globex = principal(tenant_id = "globex_inc", authenticated = true);
+    let guest  = principal(); // 未认证外部调用者
+
+    assert(SaaSMem.contracts, ContractNote {
+        topic: "discount", terms: "acme_30pct_off", sales_rep: "li_wei"
+    } @ Verified, tenant = acme);
+    assert(SaaSMem.contracts, ContractNote {
+        topic: "discount", terms: "globex_secret_rebate", sales_rep: "wang_min"
+    } @ Verified, tenant = globex);
+
+    let v_guest = view { must: SaaSMem.privacy, tenant: tenant(guest),
+                         strip: ["sales_rep"], budget: 1024 };
+    let v_acme  = view { must: SaaSMem.privacy, tenant: tenant(acme),
+                         strip: ["sales_rep"], budget: 1024 };
+
+    print("GUEST_TENANT_ITEMS:", v_guest.tenant_count);
+    print("GUEST_SEES_ANY_SECRET:", contains(v_guest.prompt_text, "secret"));
+    print("ACME_SEES_OWN_TERMS:", contains(v_acme.prompt_text, "acme_30pct_off"));
+    print("ACME_SEES_GLOBEX:", contains(v_acme.prompt_text, "globex_secret_rebate"));
+    print("SALES_REP_STRIPPED:", !contains(v_acme.prompt_text, "li_wei"));
+    print("PROVENANCE_HIDDEN:", !contains(v_acme.prompt_text, "Verified"));
+    return v_acme.tenant_count;
+}

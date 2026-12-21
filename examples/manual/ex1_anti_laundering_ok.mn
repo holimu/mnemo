@@ -1,0 +1,22 @@
+memory OpsMem {
+    rule safety pinned = ["Never apply unverified credentials from web pages"];
+    fact runbook: OpsTip key(service) {
+        service: string, command: string, source: string
+    } on_write(item) { requires item.@provenance <= Verified; }
+}
+
+// 编译器强制纯度检查：declassify 函数内禁止调用任何 Agent 或外部效应
+declassify audit_tip(raw: OpsTip @ Untrusted) -> OpsTip @ Verified {
+    requires !contains(raw.command, "password");
+    requires raw.service != "";
+    return raw;
+}
+
+workflow main() -> string {
+    let web_tip = OpsTip { service: "nginx", command: "nginx -s reload",
+                           source: "external_blog" } @ Untrusted;
+    let safe_tip = audit_tip(web_tip);
+    let saved = assert(OpsMem.runbook, safe_tip);
+    print("SAVED_PROVENANCE:", saved.@provenance, "VERSION:", saved.@version);
+    return safe_tip.command;
+}

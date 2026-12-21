@@ -1,0 +1,70 @@
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory CodebaseMem {
+    rule release_rules pinned = [
+        "Every payment hotfix must pass blind code review before merge",
+        "Zero active sandboxes may remain after parallel exploration"
+    ];
+    episode audit_log;
+}
+
+agent BlindReviewer reads [CodebaseMem.release_rules]
+                    writes [CodebaseMem.audit_log]
+                    effects [InvokeModel];
+
+tool edit_code(path: string, content: string) -> bool caps [fs.rw];
+tool run_tests(cmd: string) -> string caps [sim.exec];
+
+// 带版本参数的匿名审查函数：Witness<v, r> 将审查结论精确绑定到快照 v 与规则 r
+func blind_audit<v, r>(patch: Snapshot<v>, rules: Pinned<r>)
+    -> Witness<v, r> effects [InvokeModel] {
+    let review_ctx = view {
+        must:   rules,
+        strip:  ["author", "rationale"],
+        budget: 1024
+    };
+    return BlindReviewer.verify(patch, review_ctx);
+}
+
+workflow main(total_budget: Budget) -> bool effects [InvokeModel] {
+    let r0 = pin(CodebaseMem.release_rules);
+    let start_tokens = total_budget.tokens;
+
+    // 临时借用 600 Token；退出块时自动递归退回全部未消耗余额
+    using sub_budget = carve(total_budget, tokens = 600, calls = 6) {
+        let (budget_a, budget_b) = split(sub_budget, 0.5);
+
+        // 双分支在隔离区域与独立写时复制沙箱中竞速修复支付 Bug
+        let (patch_a, patch_b) = parallel {
+            fix_decimal: using sb = sandbox(
+                caps = [fs.rw, net.deny, sim.exec], budget = budget_a
+            ) {
+                private let notes = "use integer cents to prevent float drift";
+                edit_code("payment.py", "def charge(cents): return max(0, int(cents))");
+                run_tests("pytest tests/test_payment.py");
+                commit(sb)
+            },
+            fix_quick: using sb = sandbox(
+                caps = [fs.rw, net.deny, sim.exec], budget = budget_b
+            ) {
+                private let notes = "round float directly";
+                edit_code("payment.py", "def charge(amount): return round(amount, 2)");
+                abort("regression_failed_on_negative_refund");
+                commit(sb)
+            }
+        };
+
+        print("ACTIVE_SANDBOXES:", open_sandboxes());
+        print("FIX_DECIMAL_OK:", patch_a.ok, "VERSION:", patch_a.version);
+        print("FIX_QUICK_ABORTED:", patch_b.aborted, "REASON:", patch_b.reason);
+
+        let witness = blind_audit(patch_a, r0);
+        let merged = merge(base = CodebaseMem, cand = patch_a, proof = witness);
+        print("HOTFIX_MERGED:", merged);
+    }
+
+    print("BUDGET_START:", start_tokens, "BUDGET_AFTER_REFUND:", total_budget.tokens);
+    return true;
+}

@@ -1,0 +1,51 @@
+lattice Trust { Trusted < Verified < Empirical < Untrusted; }
+
+memory FinanceMem {
+    rule compliance pinned = ["All reimbursements require valid electronic invoices"];
+    fact rules: ExpensePolicy key(category) {
+        category: string, standard: string, approver: string
+    } on_write(item) { requires item.@provenance <= Verified; }
+    lesson habits: AuditHabit key(category) {
+        category: string, advice: string
+    } half_life(7);
+    episode history_chat;
+}
+
+workflow main() -> int {
+    // 1. 政策升级：v1 自动置为 Superseded，生成 v2 并连 supersedes 边
+    let v1 = assert(FinanceMem.rules, ExpensePolicy {
+        category: "train", standard: "2nd_class_only", approver: "cfo_chen"
+    } @ Verified);
+    let v2 = supersede(FinanceMem.rules, v1, ExpensePolicy {
+        category: "train", standard: "1st_class_allowed_over_4h", approver: "cfo_chen"
+    } @ Verified);
+    print("TRAIN_POLICY_VERSION:", v2.@version);
+
+    // 2. 违规做法废弃：置为 Retracted 状态并写入禁止项列表 (category="cash_advance")
+    let bad = assert(FinanceMem.rules, ExpensePolicy {
+        category: "cash_advance", standard: "pay_without_invoice", approver: "temp_bot"
+    } @ Verified);
+    retract(FinanceMem.rules, bad, "violates_tax_audit_law");
+
+    // 3. 定时总结：历史对话仍含已废弃主题，distill 自动跳过禁止项，防止旧规回流
+    FinanceMem.history_chat.append(AuditHabit {
+        category: "cash_advance", advice: "pay_without_invoice"
+    } @ Verified);
+    FinanceMem.history_chat.append(AuditHabit {
+        category: "hotel", advice: "attach_fapiao_pdf"
+    } @ Verified);
+    let learned = distill(FinanceMem.history_chat, FinanceMem.habits);
+
+    let ctx = view {
+        must:   FinanceMem.compliance,
+        facts:  FinanceMem.rules.active(category == "train"),
+        recall: FinanceMem.habits.query("invoice", top_k = 5),
+        strip:  ["approver"],
+        budget: 1024
+    };
+    print("DISTILLED_NEW_LESSONS:", len(learned));
+    print("DEPRECATED_BLOCKED:", !contains(ctx.prompt_text, "pay_without_invoice"));
+    print("NEW_TRAIN_ACTIVE:", contains(ctx.prompt_text, "1st_class_allowed_over_4h"));
+    print("OLD_TRAIN_HIDDEN:", !contains(ctx.prompt_text, "2nd_class_only"));
+    return len(learned);
+}

@@ -280,9 +280,11 @@
 
 % ---------- 目录 ----------
 \pagenumbering{roman}
+\thispagestyle{empty}
 {\small\linespread{0.96}\selectfont
 \setlength{\parskip}{0pt}
 \tableofcontents}
+\thispagestyle{empty}
 \clearpage
 \pagenumbering{arabic}
 
@@ -682,10 +684,10 @@ Mnemo 运行期每个值均由“正文值 + 可信等级标签 + 独立元数�
 \[\mathrm{evaluate}\sem{\kw{view}\;\{\mathrm{must}, \mathrm{facts}, \mathrm{recall}, \mathrm{evidence}, \mathrm{tenant}, \mathrm{strip}, \mathrm{budget}\}}\,\rho\,G\,J\]
 返回受控视图对象 $\dom{RenderedView}$，严格保持六项不变式：（1）\code{must} 槽中所有 \code{Active} 规则优先全量注入，不受 \code{budget} 截断；（2）\code{facts} 支持 \code{facts.active().query(q, top\_k)}，仅在 \code{Active} 节点上执行 BM25 相关性排序并恢复时间顺序，自动排除 \code{Superseded}/\code{Retracted} 节点；（3）\code{evidence} 槽接收 \code{expand(L, q, top\_k)} 返回的两级下钻结果，沿最新有效事实的直接 \code{source\_refs} / \code{derived\_from} 边回查原始对话片段（优先直接来源，不拉回已被替代的旧会话），其可信等级取源事实与对应原始记录的最小上界 $\ell_{\mathrm{fact}} \sqcup \ell_{\mathrm{ep}}$，在剩余预算内分配 \code{[\#E1]} 编号；（4）输出文本仅含正文 \code{payload}，绝不把 \code{provenance} 等内部元数据混入提示词；（5）按编译期校验过的 \code{strip} 列表移除敏感字段；（6）若 \code{tenant(caller)} 中调用方未认证，租户段默认返回空列表 $\emptyset$，且向 \code{memory tenant} 层执行 \code{assert} 时编译器强制要求显式传入 \code{tenant = ...}。
 
-\paragraph{2b. Schema 驱动的结构化抽取写入（\code{Agent.extract}）}
+\paragraph{3. Schema 驱动的结构化抽取写入（\code{Agent.extract}）}
 调用 \code{A.extract(text, source = ep, facts = $L_f$, lessons = $L_l$)} 时，编译期验证 $L_f \in A.\mathrm{reads} \cap A.\mathrm{writes}$、$L_l \in A.\mathrm{writes}$、目标层非只读 \code{rule} 层且外层工作流已声明 \code{InvokeModel} 效应。运行期由 AST 中声明的字段与主键自动构造严格 JSON Schema 提示词（启用 \code{response\_format} 与最多 2 次紧凑格式重试），逐条执行 \code{on\_write} 守卫与 \code{assert}/\code{supersede}/\code{retract} 状态转移，并自动建立新事实指向原始 \code{ep} 的 \code{derived\_from} 边，从而在不依赖外部 Python 胶水的情况下闭环完成“对话入库 $\to$ 演化更新 $\to$ 视图检索 $\to$ 原文下钻”。
 
-\paragraph{3. 受控摘要压缩表达式（\code{compact}）}
+\paragraph{4. 受控摘要压缩表达式（\code{compact}）}
 静态验证规则（\code{CompactionSafetyError[E2006]}）确保摘要压缩既不丢失必选规则，也不会虚抬低可信文本的可信等级：
 \[
   \frac{
@@ -1000,10 +1002,10 @@ workflow main() -> string {
 \needspace{11\baselineskip}
 \paragraph{编译检查结果（退出码 1，运行模型前即拦截）}
 \begin{lstlisting}[style=errOut]
-$ python3 mnemo.py check ex1_anti_laundering_bad.mn
+$ python3 mnemo.py check examples/manual/ex1_anti_laundering_bad.mn
 CompactionSafetyError[E2006]: non-amplification violation in let 'clean_doc': compact() output
   has provenance 'Untrusted' and cannot be laundered to 'Verified'
-  --> ex1_anti_laundering_bad.mn:14:5
+  --> examples/manual/ex1_anti_laundering_bad.mn:14:5
      |
   14 |     let clean_doc: string @ Verified = compact(OpsMem.web_notes) preserving [OpsMem.safety];
      |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1040,7 +1042,7 @@ workflow main() -> string {
 
 \paragraph{实测运行输出（退出码 0）}
 \begin{lstlisting}[style=cliOut]
-$ python3 mnemo.py run ex1_anti_laundering_ok.mn
+$ python3 mnemo.py run examples/manual/ex1_anti_laundering_ok.mn
 SAVED_PROVENANCE: Verified VERSION: v1
 \end{lstlisting}
 
@@ -1112,7 +1114,7 @@ workflow main() -> int {
 \needspace{8\baselineskip}
 \paragraph{实测运行输出（退出码 0）}
 \begin{lstlisting}[style=cliOut]
-$ python3 mnemo.py run ex2_retract_policy.mn
+$ python3 mnemo.py run examples/manual/ex2_retract_policy.mn
 TRAIN_POLICY_VERSION: v2
 DISTILLED_NEW_LESSONS: 1
 DEPRECATED_BLOCKED: True
@@ -1170,7 +1172,7 @@ workflow main() -> int {
 
 \paragraph{实测运行输出（退出码 0）}
 \begin{lstlisting}[style=cliOut]
-$ python3 mnemo.py run ex3_tenant_blind_view.mn
+$ python3 mnemo.py run examples/manual/ex3_tenant_blind_view.mn
 GUEST_TENANT_ITEMS: 0
 GUEST_SEES_ANY_SECRET: False
 ACME_SEES_OWN_TERMS: True
@@ -1197,7 +1199,7 @@ PROVENANCE_HIDDEN: True
 
 \paragraph{实测运行输出（退出码 0，三次工具调用共耗 30 Token，剩余 570 退回总预算得 970）}
 \begin{lstlisting}[style=cliOut]
-$ python3 mnemo.py run ex4_simple_bugfix_sandbox.mn \
+$ python3 mnemo.py run examples/manual/ex4_simple_bugfix_sandbox.mn \
     --args '{"total_budget":{"tokens":1000,"calls":10}}'
 ACTIVE_SANDBOXES: 0
 FIX_DECIMAL_OK: True VERSION: v1
@@ -1210,12 +1212,12 @@ BUDGET_START: 1000 BUDGET_AFTER_REFUND: 970
 \paragraph{防“审查通过后篡改代码”编译期拦截实测（退出码 1）}
 假如有人在审查签发 \code{witness\_v1: Witness<v1, r0>} 后又修改快照生成了 \code{patch\_v2: Snapshot<v2>}，却试图拿旧凭证执行 \code{merge(base = CodebaseMem, cand = patch\_v2, proof = witness\_v1)}，编译器无需运行程序即刻报错：
 \begin{lstlisting}[style=errOut]
-$ python3 mnemo.py check ex4_stale_witness_bad.mn
+$ python3 mnemo.py check examples/manual/ex4_stale_witness_bad.mn
 VersionMismatchError[E2011]: merge() rejected stale witness: candidate has version 'v2',
   but proof certifies 'v1'
-  --> ex4_stale_witness_bad.mn:26:12
+  --> examples/manual/ex4_stale_witness_bad.mn:27:12
      |
-  26 |     return merge(base = CodebaseMem, cand = patch_v2, proof = witness_v1);
+  27 |     return merge(base = CodebaseMem, cand = patch_v2, proof = witness_v1);
      |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   expected: Witness<v2, r0>
   actual:   Witness<v1, r0>
@@ -1239,8 +1241,8 @@ VersionMismatchError[E2011]: merge() rejected stale witness: candidate has versi
 
 \needspace{14\baselineskip}
 \paragraph{跨进程实测输出（进程 A 退出码 3，进程 B 退出码 0）}
-\begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{0.94}\selectfont,aboveskip=3pt,belowskip=3pt]
-$ python3 mnemo.py run ex5_complex_release_gate.mn \
+\begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{0.88}\selectfont,aboveskip=2pt,belowskip=2pt]
+$ python3 mnemo.py run examples/manual/ex5_complex_release_gate.mn \
     --checkpoint ex5.ckpt.json --db ex5.sqlite --vault ./ex5_vault \
     --args '{"migration_topic":"order_db_sharding"}'
 [SUSPENDED] effect=AskHuman key=main#0:AskHuman -> saved checkpoint to ex5.ckpt.json
@@ -1266,7 +1268,7 @@ $ python3 mnemo.py resume ex5.ckpt.json --input '{"choice":"risk_team"}' --json
 \paragraph{持久化记忆图与 Markdown Vault 审计产物实测}
 工作流完成后，既可通过 \code{inspect-mem} 审计 SQLite 记忆图节点与内容寻址哈希，也可直接在本地 Obsidian/编辑器中打开自动生成的带 YAML Frontmatter 的 Markdown 文件：
 
-\begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{0.94}\selectfont,aboveskip=3pt,belowskip=3pt]
+\begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{0.88}\selectfont,aboveskip=2pt,belowskip=2pt]
 $ python3 mnemo.py inspect-mem ex5.sqlite --graph
 Memory DB: ex5.sqlite (nodes=3, hash=aacbec062503)
   - [FACT] fact-0003 (ReleaseMem.decisions) status=Active prov=@Trusted strength=1.0 v1

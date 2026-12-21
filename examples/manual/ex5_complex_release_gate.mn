@@ -1,0 +1,57 @@
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory ReleaseMem {
+    rule governance pinned = [
+        "Conflicting database migration plans must be approved by a human DBA",
+        "Approved architectural rulings are persisted with Trusted provenance"
+    ];
+    fact decisions: ArchRuling key(topic) {
+        topic: string,
+        selected_plan: string,
+        rationale: string,
+        approver: string
+    } on_write(item) {
+        requires item.@provenance <= Verified;
+    }
+    episode review_trace;
+}
+
+agent RiskArchitect   reads [ReleaseMem.governance]
+                      writes [ReleaseMem.review_trace]
+                      effects [InvokeModel];
+agent GrowthArchitect reads [ReleaseMem.governance]
+                      writes [ReleaseMem.review_trace]
+                      effects [InvokeModel];
+
+workflow main(migration_topic: string) -> string effects [InvokeModel, AskHuman] {
+    let ctx = view {
+        must:   ReleaseMem.governance,
+        budget: 1024
+    };
+
+    // 1. 保守派与激进派架构师并行起草迁移方案
+    let (plan_conservative, plan_aggressive) = parallel {
+        risk_team:   { RiskArchitect.propose(ctx, migration_topic) },
+        growth_team: { GrowthArchitect.propose(ctx, migration_topic) }
+    };
+
+    // 2. 生成剥离智能体身份的匿名对比报告
+    let blind_diff = diff(plan_conservative, plan_aggressive, strip_identity = true);
+
+    // 3. 触发可挂起代数效应：首次运行保存检查点退出（码 3），恢复时直接取人工裁决
+    let decision = perform AskHuman(blind_diff);
+
+    // 4. 恢复后以 @Trusted 写入 SQLite 记忆图并自动导出 Markdown Vault
+    let ruling = ArchRuling {
+        topic: migration_topic,
+        selected_plan: decision.choice,
+        rationale: "dba_production_signoff",
+        approver: "dba_director"
+    } @ Trusted;
+    let saved = assert(ReleaseMem.decisions, ruling);
+    print("APPROVED_PLAN:", decision.choice);
+    print("RULING_PROVENANCE:", saved.@provenance, "VERSION:", saved.@version);
+    return decision.choice;
+}
