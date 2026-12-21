@@ -1,0 +1,28 @@
+lattice Trust {
+    Trusted < Verified < Empirical < Untrusted;
+}
+
+memory CodebaseMem {
+    rule release_rules pinned = [
+        "Every payment hotfix must pass blind code review before merge"
+    ];
+    episode audit_log;
+}
+
+agent BlindReviewer reads [CodebaseMem.release_rules]
+                    writes [CodebaseMem.audit_log]
+                    effects [InvokeModel];
+
+func blind_audit<v, r>(patch: Snapshot<v>, rules: Pinned<r>)
+    -> Witness<v, r> effects [InvokeModel] {
+    let review_ctx = view { must: rules, strip: ["author"], budget: 1024 };
+    return BlindReviewer.verify(patch, review_ctx);
+}
+
+workflow main() -> bool effects [InvokeModel] {
+    let r0 = pin(CodebaseMem.release_rules);
+    let patch_v1 = fork(CodebaseMem);
+    let witness_v1 = blind_audit(patch_v1, r0);
+    let patch_v2 = fork(CodebaseMem);
+    return merge(base = CodebaseMem, cand = patch_v2, proof = witness_v1);
+}
