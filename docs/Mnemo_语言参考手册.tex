@@ -15,6 +15,7 @@
 \usepackage{booktabs,longtable,tabularx,multirow,array}
 \usepackage{xcolor}
 \usepackage{listings}
+\usepackage{upquote}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
 \usepackage{tcolorbox}
@@ -1241,7 +1242,7 @@ VersionMismatchError[E2011]: merge() rejected stale witness: candidate has versi
 
 \needspace{14\baselineskip}
 \paragraph{跨进程实测输出（进程 A 退出码 3，进程 B 退出码 0）}
-\begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{0.88}\selectfont,aboveskip=2pt,belowskip=2pt]
+\begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{0.88}\selectfont,aboveskip=4pt,belowskip=2pt]
 $ python3 mnemo.py run examples/manual/ex5_complex_release_gate.mn \
     --checkpoint ex5.ckpt.json --db ex5.sqlite --vault ./ex5_vault \
     --args '{"migration_topic":"order_db_sharding"}'
