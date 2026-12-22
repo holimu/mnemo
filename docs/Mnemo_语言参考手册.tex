@@ -113,7 +113,7 @@
 
 % ---------- 自定义命令 ----------
 \newcommand{\code}[1]{\texttt{\small #1}}
-\newcommand{\codehead}[1]{\par\vspace{5pt}\noindent\textbf{#1}\par\nobreak\vspace{-1pt}}
+\newcommand{\codehead}[1]{\par\vspace{4pt}\noindent\textbf{#1}\par\nobreak\kern 1pt}
 \newcommand{\kw}[1]{\textbf{\texttt{#1}}}
 \newcommand{\dom}[1]{\mathrm{#1}}
 \newcommand{\sem}[1]{[\![ #1 ]\!]}
@@ -1001,7 +1001,6 @@ workflow main() -> string {
 }
 \end{lstlisting}
 
-\needspace{11\baselineskip}
 \codehead{编译检查结果（退出码 1，运行模型前即拦截）}
 \begin{lstlisting}[style=errOut]
 $ python3 mnemo.py check examples/manual/ex1_anti_laundering_bad.mn
@@ -1113,7 +1112,6 @@ workflow main() -> int {
 }
 \end{lstlisting}
 
-\needspace{8\baselineskip}
 \codehead{实测运行输出（退出码 0）}
 \begin{lstlisting}[style=cliOut]
 $ python3 mnemo.py run examples/manual/ex2_retract_policy.mn
@@ -1210,7 +1208,7 @@ HOTFIX_MERGED: True
 BUDGET_START: 1000 BUDGET_AFTER_REFUND: 970
 \end{lstlisting}
 
-\needspace{12\baselineskip}
+\needspace{10\baselineskip}
 \paragraph{防“审查通过后篡改代码”编译期拦截实测（退出码 1）}
 假如有人在审查签发 \code{witness\_v1: Witness<v1, r0>} 后又修改快照生成了 \code{patch\_v2: Snapshot<v2>}，却试图拿旧凭证执行 \code{merge(base = CodebaseMem, cand = patch\_v2, proof = witness\_v1)}，编译器无需运行程序即刻报错：
 \begin{lstlisting}[style=errOut]
@@ -1241,7 +1239,6 @@ VersionMismatchError[E2011]: merge() rejected stale witness: candidate has versi
   \item \textbf{进程 B（数小时后恢复）}：DBA 总监选定 \code{risk\_team} 方案，执行 \code{mnemo.py resume} 注入人工裁决。VM 按调用路径重放日志——\textbf{两位架构师的模型调用 100\% 命中缓存（\code{live\_agent\_calls = 0, replayed\_agent\_calls = 2}），既不重复花钱，也不会因模型输出随机性改变之前已经给人工审阅过的方案}；随后将裁决以最高可信等级 \code{@Trusted} 同时落盘至 SQLite 记忆图与人类可读的 Markdown Vault。
 \end{enumerate}
 
-\needspace{14\baselineskip}
 \codehead{跨进程实测输出（进程 A 退出码 3，进程 B 退出码 0）}
 \begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{0.88}\selectfont,aboveskip=4pt,belowskip=2pt]
 $ python3 mnemo.py run examples/manual/ex5_complex_release_gate.mn \
