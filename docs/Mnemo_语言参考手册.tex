@@ -113,6 +113,7 @@
 
 % ---------- 自定义命令 ----------
 \newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\codehead}[1]{\par\vspace{5pt}\noindent\textbf{#1}\par\nobreak\vspace{-1pt}}
 \newcommand{\kw}[1]{\textbf{\texttt{#1}}}
 \newcommand{\dom}[1]{\mathrm{#1}}
 \newcommand{\sem}[1]{[\![ #1 ]\!]}
@@ -980,7 +981,7 @@ if cand_sym != proof_v_sym:
 \paragraph{业务场景}
 长周期运维助手在排查故障时，一边读取外部论坛帖子（尚未核实，标记为 \code{@Untrusted}），一边维护经过验证的运维手册（要求达到 \code{@Verified}）。在通用语言里，外部草稿只要经过一次模型摘要总结就会变成普通字符串，很容易混进正式知识库导致“越跑越偏”。本例演示 Mnemo 如何在编译期拦住这种隐性混入，并强制未验证信息先经过不含模型调用的纯校验函数（\code{declassify}）确认后再写入正式事实层。
 
-\paragraph{错误写法（试图通过 \code{compact} 绕过可信度限制）}
+\codehead{错误写法（试图通过 \code{compact} 绕过可信度限制）}
 \begin{lstlisting}[style=mnemoStyle]
 lattice Trust {
     Trusted < Verified < Empirical < Untrusted;
@@ -1001,7 +1002,7 @@ workflow main() -> string {
 \end{lstlisting}
 
 \needspace{11\baselineskip}
-\paragraph{编译检查结果（退出码 1，运行模型前即拦截）}
+\codehead{编译检查结果（退出码 1，运行模型前即拦截）}
 \begin{lstlisting}[style=errOut]
 $ python3 mnemo.py check examples/manual/ex1_anti_laundering_bad.mn
 CompactionSafetyError[E2006]: non-amplification violation in let 'clean_doc': compact() output
@@ -1015,7 +1016,7 @@ CompactionSafetyError[E2006]: non-amplification violation in let 'clean_doc': co
   hint:     pass the compacted summary through a pure 'declassify' guard to elevate trust
 \end{lstlisting}
 
-\paragraph{正确写法（经纯规则校验函数 \code{declassify} 检查后入库）}
+\codehead{正确写法（经纯规则校验函数 \code{declassify} 检查后入库）}
 \begin{lstlisting}[style=mnemoStyle]
 memory OpsMem {
     rule safety pinned = ["Never apply unverified credentials from web pages"];
@@ -1041,7 +1042,7 @@ workflow main() -> string {
 }
 \end{lstlisting}
 
-\paragraph{实测运行输出（退出码 0）}
+\codehead{实测运行输出（退出码 0）}
 \begin{lstlisting}[style=cliOut]
 $ python3 mnemo.py run examples/manual/ex1_anti_laundering_ok.mn
 SAVED_PROVENANCE: Verified VERSION: v1
@@ -1057,7 +1058,7 @@ SAVED_PROVENANCE: Verified VERSION: v1
 \paragraph{业务场景}
 企业财务助手长期维护报销政策记忆，随着业务变动必然经历“更新、废弃、后台总结”三步：\textbf{第一步}，高铁报销标准升级（用 \code{supersede} 替代旧版本，活跃视图只看到新版，旧版自动退居历史不再造成新旧矛盾）；\textbf{第二步}，法务废弃一条不合规做法“免发票直接打款”（用 \code{retract} 标记废弃并登记进禁止项列表）；\textbf{第三步}，后台定时任务对历史聊天记录做经验提炼（\code{distill}）——即使历史对话里仍残留那条废弃说法，系统也会自动跳过禁止项，只沉淀合法的“酒店需附电子发票 PDF”经验。
 
-\paragraph{程序样例}
+\codehead{程序样例}
 \begin{lstlisting}[style=mnemoStyle]
 lattice Trust { Trusted < Verified < Empirical < Untrusted; }
 
@@ -1113,7 +1114,7 @@ workflow main() -> int {
 \end{lstlisting}
 
 \needspace{8\baselineskip}
-\paragraph{实测运行输出（退出码 0）}
+\codehead{实测运行输出（退出码 0）}
 \begin{lstlisting}[style=cliOut]
 $ python3 mnemo.py run examples/manual/ex2_retract_policy.mn
 TRAIN_POLICY_VERSION: v2
@@ -1133,7 +1134,7 @@ OLD_TRAIN_HIDDEN: True
 \paragraph{业务场景}
 同一个 SaaS 商务助手需要面向三类不同视角构造上下文：客户 \code{acme\_corp}、客户 \code{globex\_inc} 与未登录访客 \code{guest}。不用手写易错的 \code{if} 鉴权和字符串拼接，只需通过 \code{view} 声明各自可见的记忆切片：（1）未登录访客的租户视图默认返回空；（2）各客户只看到自己的合同条款；（3）做合规评估时在 \code{strip} 中声明隐藏销售代表姓名（\code{sales\_rep}，编译期检查字段存在性），且内部可信等级标记（\code{Verified}）不混入发给模型的正文。
 
-\paragraph{程序样例}
+\codehead{程序样例}
 \begin{lstlisting}[style=mnemoStyle]
 lattice Trust { Trusted < Verified < Empirical < Untrusted; }
 
@@ -1171,7 +1172,7 @@ workflow main() -> int {
 }
 \end{lstlisting}
 
-\paragraph{实测运行输出（退出码 0）}
+\codehead{实测运行输出（退出码 0）}
 \begin{lstlisting}[style=cliOut]
 $ python3 mnemo.py run examples/manual/ex3_tenant_blind_view.mn
 GUEST_TENANT_ITEMS: 0
@@ -1198,7 +1199,7 @@ PROVENANCE_HIDDEN: True
   \item 存活分支 \code{fix\_decimal} 产出快照 \code{patch\_a}（静态版本 \code{v1}），送入带版本参数的匿名审查函数 \code{blind\_audit<v, r>} 签发审查凭证 \code{Witness<v1, r0>}，最后由 \code{merge} 核验版本标识与 SHA-256 哈希后合入主分支。
 \end{enumerate}
 
-\paragraph{实测运行输出（退出码 0，三次工具调用共耗 30 Token，剩余 570 退回总预算得 970）}
+\codehead{实测运行输出（退出码 0，三次工具调用共耗 30 Token，剩余 570 退回总预算得 970）}
 \begin{lstlisting}[style=cliOut]
 $ python3 mnemo.py run examples/manual/ex4_simple_bugfix_sandbox.mn \
     --args '{"total_budget":{"tokens":1000,"calls":10}}'
@@ -1241,7 +1242,7 @@ VersionMismatchError[E2011]: merge() rejected stale witness: candidate has versi
 \end{enumerate}
 
 \needspace{14\baselineskip}
-\paragraph{跨进程实测输出（进程 A 退出码 3，进程 B 退出码 0）}
+\codehead{跨进程实测输出（进程 A 退出码 3，进程 B 退出码 0）}
 \begin{lstlisting}[style=cliOut,basicstyle=\ttfamily\scriptsize\linespread{0.88}\selectfont,aboveskip=4pt,belowskip=2pt]
 $ python3 mnemo.py run examples/manual/ex5_complex_release_gate.mn \
     --checkpoint ex5.ckpt.json --db ex5.sqlite --vault ./ex5_vault \
